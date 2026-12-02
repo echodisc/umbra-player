@@ -83,77 +83,146 @@
 </head>
 <body>
 <main>
-<h1>Umbra Player — Privacy Policy</h1>
-<p><strong>Last updated: 23 November 2026</strong></p>
-<p>Umbra Player ("Umbra" in the app) is a media player for Android, made by <strong>EchoDisc</strong>. It plays streams and files from sources <strong>you</strong> already have: your own IPTV playlist (M3U or Xtream), or your own server or cloud storage. Umbra does not provide, host, index, recommend or search for any content of its own. Everything you see in the app comes from a source you added yourself.</p>
-<p>This policy explains what happens to your data. It is short because Umbra collects very little.</p>
+<h1 id="umbra-player-privacy-policy">Umbra Player — Privacy Policy</h1>
+<p><strong>Last updated: 2 December 2026</strong></p>
+<p>Umbra Player ("Umbra") is a media player for Android phones, tablets and TVs, made by <strong>EchoDisc</strong>, a one-person company in Denmark. It plays streams and files from sources <strong>you</strong> add: an IPTV playlist from your provider, or your own server or cloud storage. Umbra includes no channels, films or series of its own.</p>
+<p>This policy says what data Umbra and our server handle, why, where, and for how long, and what you can do about it. We have tried to be exact, including about the parts that are not yet as good as we want them to be.</p>
+<p><strong>Who is responsible.</strong> EchoDisc, a company in Denmark, is the data controller for the personal data described here.</p>
+<p>Privacy questions and requests: <strong><a href="mailto:umbra.privacy@echodisc.com">umbra.privacy@echodisc.com</a></strong>.</p>
 <hr>
-<h2>The short version</h2>
+<h2 id="the-short-version">The short version</h2>
 <ul>
-  <li>You can use Umbra <strong>without an account</strong>. Your playlists, favorites and history then stay on your device. The app still asks our server for artwork by film or series title; without an account the server refuses and stores nothing (see "Using Umbra without an account").</li>
-  <li>If you create an account, we store your <strong>email address</strong> and the things you choose to sync (favorites, watch progress and similar).</li>
-  <li>Your <strong>playlist and server logins are encrypted on your device</strong> before they are uploaded. We cannot read them.</li>
-  <li>There are <strong>no ads, no analytics, no trackers, and no advertising SDKs</strong> in Umbra. We do not sell or share your data.</li>
+<li>You need an <strong>account</strong> (an email address and a password), and during the test phase an <strong>access code</strong> from us.</li>
+<li>Our server keeps your email address and what makes your setup follow you between devices: profiles, your playlists, favourites, where you stopped in films and series, and a few settings.</li>
+<li>Your <strong>playlist and server logins are encrypted on your device</strong> before they are saved to your account. We cannot read them without your password.</li>
+<li><strong>We do not record what you watch.</strong> Streams go straight from your source to your device, not through our server.</li>
+<li>No ads, no analytics, no tracking, no crash-reporting tools. We do not sell your data or share it for anyone else's purposes.</li>
+<li>Our server runs at <strong>Supabase</strong>, in the EU (Ireland). Account emails are sent through <strong>Simply.com</strong> in Denmark.</li>
+<li>You can delete your account at any time, in the app or on the web.</li>
 </ul>
 <hr>
-<h2>Using Umbra without an account</h2>
-<p>When you choose <strong>"Continue without account"</strong> on the welcome screen, your sources, favorites, watch progress and settings are stored only in the app's private storage on your device. Uninstall the app and that data is gone.</p>
-<p>One thing still reaches our server in this mode. To find artwork and descriptions, the app sends the <strong>title (and year) of films and series</strong> from your playlist to our server, as described under "Artwork, descriptions and subtitles" below. Without an account the server refuses these requests and they return nothing. They carry no name, email or account, and nothing is stored about you. The only record is our hosting provider's routine technical log (see "How long we keep data").</p>
-<h2>If you create an account</h2>
-<p>Accounts are optional. They exist so your library follows you between devices. When you create one, we store:</p>
+<h2 id="1-your-account">1. Your account</h2>
+<p><strong>An account is required.</strong> You create one in the app or on our web page with your email address and a password. We send you one email with a link to confirm the address.</p>
+<p><strong>Access code.</strong> Umbra is in a test phase and is invite-only, so a new account is switched on with an access code we gave you. We store each code only in a scrambled form (a hash) and count how often it has been used; we do not record which code your account used. To stop people guessing codes, each <strong>wrong</strong> code typed is recorded with your account's ID number and the time (more than five wrong tries in an hour are refused). These records hold no email address. Today they have no automatic end date, and they stay after an account is deleted, when the ID number no longer points to anyone; we are adding an automatic clean-up.</p>
+<p><strong>Your name (optional).</strong> You can tell the app what to call you. It is saved with your account.</p>
+<p><strong>Emails.</strong> We send only the emails an account needs: the link to confirm your address, a password-reset link when you ask for one, and important notices about the service or our terms. They come from <strong><a href="mailto:umbra@echodisc.com">umbra@echodisc.com</a></strong> and are sent through <strong>Simply.com</strong>. No newsletters, no marketing.</p>
+<p><strong>Passwords.</strong> Your password goes to our sign-in service when you sign in, as with any email-and-password login. It is stored there only as a one-way hash, never in readable form. If you forget it, ask for a reset link in the app or at <a href="https://echodisc.github.io/umbra-player/reset/">https://echodisc.github.io/umbra-player/reset/</a>. The reset page loads nothing from other sites.</p>
+<h2 id="2-what-we-keep-with-your-account">2. What we keep with your account</h2>
 <div class="table"><table>
 <thead><tr><th>What</th><th>Why</th></tr></thead>
 <tbody>
-<tr><td>Your email address</td><td>To identify your account, sign you in, and send the two emails an account needs: a link to confirm your address when you sign up, and a password-reset link when you ask for one</td></tr>
-<tr><td>Your source configurations, <strong>encrypted</strong> (see below)</td><td>So your playlists appear on your other devices</td></tr>
-<tr><td>Favorites and favorite folders, watch progress and watch history, hidden groups, collections, and interface preferences</td><td>So they follow you between devices</td></tr>
-<tr><td>Profile names and avatars you create</td><td>So the household profile picker works</td></tr>
-<tr><td>A kids PIN, if you set one, stored only as a one-way hash</td><td>So the parental lock works without us knowing your PIN</td></tr>
-<tr><td>When you pair a TV with your phone: an encrypted package for the TV, usable once and only for 10 minutes</td><td>So the TV can receive your setup. We cannot read it.</td></tr>
+<tr><td>Your email address, and the name the app calls you (if you gave one)</td><td>To identify your account, sign you in and send the account's emails</td></tr>
+<tr><td>Whether your account is switched on (activated)</td><td>To let it use the service in the test phase</td></tr>
+<tr><td>Household profiles: name, picture colour, whether it is a kids profile, and their order (up to 10)</td><td>So the profile picker works on all your devices</td></tr>
+<tr><td>A kids PIN, if you set one, only as a one-way hash</td><td>So the parental lock works without us knowing your PIN</td></tr>
+<tr><td>Your playlists and servers (up to 20): the login details <strong>encrypted</strong> (section 3); the name you see in the list, the type (for example M3U or Xtream) and the order, <strong>not encrypted</strong></td><td>So your sources appear on your other devices</td></tr>
+<tr><td>Favourites and favourite folders, collections (with the names you give them), hidden channel groups</td><td>So they follow you between devices</td></tr>
+<tr><td>Where you stopped in films and episodes, and their length</td><td>So you can continue on another device</td></tr>
+<tr><td>Linked channels: which channel in one playlist you linked to which channel in another (up to 2,000)</td><td>So a channel with copies in two playlists plays from the one that works</td></tr>
+<tr><td>A few display settings (text size, guide options, the mood shown on Home)</td><td>So they follow you between devices</td></tr>
 </tbody></table></div>
-<p>Accounts are handled by <strong>Supabase</strong>, which hosts our database, sign-in and server functions. Supabase acts as our data processor. All traffic between the app and our servers uses HTTPS.</p>
-<p><strong>Account emails.</strong> A new account confirms its email address: we send one email with a link, and the account can sign in once that link is opened. If you forget your password, ask for a reset link in the app (<strong>Forgot password?</strong> on the sign-in screen) or at <a href="https://echodisc.github.io/umbra-player/reset/">https://echodisc.github.io/umbra-player/reset/</a>. These emails come from <strong>umbra@echodisc.com</strong> and are sent through <strong>Simply.com</strong>, our email provider, which acts as our data processor for them. We send no newsletters or marketing email.</p>
-<h3>Your source logins are encrypted so only your devices can read them</h3>
-<p>This is the part that matters most, so it is worth being precise.</p>
-<p>When you add a playlist or server, Umbra encrypts the whole configuration — including the server address, username and password — <strong>on your device</strong>, using a key derived from your account password. Only the encrypted result is uploaded.</p>
-<p>The key never leaves your device. Your account password is sent to our sign-in service when you sign in, as with any email-and-password login, but it is not stored in readable form and the key is never stored on our side. That means <strong>we cannot decrypt your stored sources, and neither can anyone who obtains a copy of our database.</strong> The trade-off is real and you should know about it: you can reset a forgotten account password, but a reset cannot unlock the source configurations encrypted with the old one, and neither can we. After a reset you enter those playlist and server logins again.</p>
-<h2>What we do not do</h2>
+<p><strong>Not kept on our server:</strong> which live channels you watch, what you search for, and a watch history. The app keeps your last 20 live channels per profile <strong>on your device only</strong>.</p>
+<p><strong>Note:</strong> removing a playlist on a device removes it from that device. Today its encrypted copy, and any channel links that use it, stay with your account until you delete the account. We are changing this so that removing a playlist removes it everywhere.</p>
+<h2 id="3-your-playlist-and-server-logins">3. Your playlist and server logins</h2>
+<p>This is the part that matters most, so here is exactly how it works.</p>
+<p><strong>On our server.</strong> When you add a playlist or server, Umbra encrypts its login details (the server address, user name and password, or the playlist address) <strong>on your device</strong>, with a key made from your account password. Only the encrypted result is saved to your account. Next to it we store a random value and the settings needed to make the same key on your other devices; we never store the key itself or your password in readable form. So <strong>we cannot read your logins</strong>. One limit is worth knowing: someone who got a copy of our database could try to guess your account password, and a weak password could be guessed. A long password that you use nowhere else keeps your logins safe.</p>
+<p>The trade-off: if you reset a forgotten password, the logins encrypted with the old one can no longer be opened, by you or by us. After a reset you enter those logins again.</p>
+<p><strong>On your device.</strong> The app keeps your playlists and logins in its private storage, which other apps cannot read. Umbra does not add its own encryption there; it relies on your device's lock and storage encryption.</p>
+<p><strong>Copies you make.</strong> Settings has a backup that copies all your playlists, logins included, to the clipboard as plain text, so that you can keep them somewhere safe; treat that text like a password. "Copy stream link" on a file from your own server also includes its login in the link.</p>
+<p><strong>Android's own backup.</strong> If backup to your Google account is switched on for your device, Android may include Umbra's private storage, with your playlists and logins, in that backup. Umbra does not switch this off yet; an update will.</p>
+<h2 id="4-signing-in-on-a-tv-and-adding-a-playlist-from-">4. Signing in on a TV, and adding a playlist from your phone</h2>
+<p><strong>TV sign-in.</strong> When you sign in to a TV by scanning its code with your phone, the TV makes a one-time code and a one-time key that exist only in its memory. You sign in on the page on your phone; the page locks your password with the TV's key before it leaves the phone, and our server passes it to the TV. For each code we keep a hash of the code, a keyed hash of the TV's network address, the TV's public key and the times; once you approve, also your account's ID and the locked password. The locked password is deleted as soon as the TV collects it. The rest is deleted the next time anyone starts a TV sign-in, at the earliest 70 minutes after the code was made. A wrong code typed on the page leaves your account's ID and the time, deleted the same way after an hour.</p>
+<p><strong>Add from your phone.</strong> To add a playlist to a TV without typing on it, the TV shows a code and makes a one-time key that exists only in its memory. The page on your phone locks your provider's details (an address, a user name and a password, or a playlist address) with that key before they leave the phone, and our server passes them on to your TV. For each code we keep your account's ID, a hash of the code, a keyed hash of the TV's network address, the TV's public key, the times and how many times details were sent. We delete them the next time anyone uses the feature, at the earliest 25 minutes after the code was made. The locked details are deleted as soon as your TV collects them or closes the code. A wrong code typed on the page leaves a keyed hash of the network address and the time, for at least an hour.</p>
+<p><strong>For both:</strong> when you <strong>scan the QR code</strong>, the TV's key comes from the TV's own screen, so our server cannot open what it passes on. If you <strong>type the code</strong> instead, the page gets the TV's key from our server, so the protection then also depends on our server. The two pages load nothing from other sites and store nothing in your browser. Deleting your account deletes these records.</p>
+<p><strong>The older way: "Pair a TV" and "Pair with phone"</strong> (Settings → Devices). This older feature sends <strong>all</strong> your playlists, logins included, to the other device as a package locked with the code shown on the screen. That code is short, so this lock is <strong>weaker</strong> than the encryption described above: someone with a copy of our database could open the package. The package stays on our server until you pair again or delete your account, and each try is recorded (your account's ID and the time) with no automatic end date yet. Please use TV sign-in and Add from your phone instead. We are removing the older feature and cleaning up what it left.</p>
+<h2 id="5-the-tv-guide-and-on-tv">5. The TV guide, and On TV</h2>
+<p><strong>Programme listings</strong> come from public guide files that our server collects once a day; they hold no personal data and are kept from one day back to four days ahead. To show the guide, the app downloads the list of channels the guide knows and matches <strong>your</strong> channels to it <strong>on your device</strong>. It then asks our server for programmes by those public channel numbers and a time window, with your sign-in token. We store nothing about these requests with your account. The app keeps the listings it got on your device, from 4 hours back to about 2 days ahead.</p>
+<p><strong>On TV</strong> (search in the guide): the words you type are sent to our server while you type, to find matching programmes. They are not stored, and there is no search history, on our server or on your device; the answers stay in the app's memory for 10 minutes.</p>
+<p><strong>Your own guide files.</strong> If your playlist names a guide file, or you add one, the app fetches it straight from that address.</p>
+<h2 id="6-film-and-series-details-pictures-and-subtitles">6. Film and series details, pictures and subtitles</h2>
+<p><strong>Details (TMDB and OMDb).</strong> To show posters, plots, cast and ratings, the app asks <strong>our server</strong>, which asks TMDB or OMDb with our own key and passes the answer back. The app sends the film's TMDB or IMDb number when your playlist gives one, otherwise the film's title (cleaned up) and year. The lists on Home and Discover (popular, trending, by genre or mood) are asked for the same way, by the kind of list and the page number only; the app then matches them against your own playlist <strong>on your device</strong>. Our server checks that you are signed in; it does not pass your token, your network address or your account on to these services. Its own log line holds the kind of request (for example "search/movie"), whether it worked, how long it took, and an error message if it failed: never the title words and never who asked. Our hosting provider's own request log, kept for one day, may hold the full address of a request, which can include a title.</p>
+<p><strong>Shared film cache.</strong> The details found are saved in a cache on our server that all devices share, so that the next device does not have to look them up again. It holds details about films and series (title, year, poster address, plot, cast, ratings and similar) and nothing about who looked them up. Anyone using the app can read it. It has no end date and is not deleted with your account, because nothing in it is about you.</p>
+<p><strong>Pictures.</strong> Posters and backgrounds are loaded by your device directly from TMDB's image server (image.tmdb.org), from the image address OMDb gives, or from your provider's own server; those servers see your device's network address, as any website does. The app keeps pictures in a cache on the device (up to 200 MB on a phone or tablet, 64 MB on a TV) and removes those not used for 30 days. You can empty it in Settings.</p>
+<p><strong>Subtitles (OpenSubtitles).</strong> Only when you open <strong>Get subtitles</strong> on a film or episode, the app asks our server, which asks OpenSubtitles with our own key, for English and Danish subtitles, by the film's TMDB number (for an episode: the series' number, season and episode), or by title and year. You need no OpenSubtitles account. The subtitle file is then fetched by your device straight from the download address OpenSubtitles gives, and kept on the device for up to 30 days (60 files at most).</p>
+<h2 id="7-trakt-only-if-you-connect-it">7. Trakt (only if you connect it)</h2>
+<p>Trakt is a separate service that keeps a history of what you watch. Umbra connects to it only if you set it up in Settings, with your own Trakt app keys; those keys stay on your device. You approve the connection on trakt.tv; the sign-in tokens are kept in your device's secure storage. While connected, for each <strong>film or episode</strong> you play, the app sends Trakt the TMDB number (for an episode also the season and episode number) and how far through you are, directly from your device. Live TV is never sent. Disconnecting in Settings stops this and removes the tokens from your device; to remove Umbra's access at Trakt as well, revoke it in your Trakt account's settings. Trakt's own privacy policy applies to what Trakt keeps.</p>
+<h2 id="8-your-own-sources">8. Your own sources</h2>
+<p>Your playlist provider, your server or your cloud storage receives your requests and logins directly from the app, as with any player; the streams and files come straight from there to your device and do not pass through our server. Channel logos and guide files named in your playlist are fetched from the addresses it gives. If you use FTP, your login travels without encryption, as it always does with FTP. What those services do with your data is governed by their own terms and privacy policies.</p>
+<h2 id="9-on-your-device">9. On your device</h2>
+<p><strong>What the app keeps there:</strong> your playlists and their logins (section 3); the channel, film and series lists from your sources; favourites, collections, where you stopped, and your last 20 live channels per profile; settings, including your Trakt app keys if you entered them; guide listings; film details; the picture and subtitle caches; your sign-in session; and, in the device's secure storage, the key made from your password and any Trakt tokens.</p>
+<p><strong>Signing out</strong> removes your sign-in session and the key from the device, but leaves the rest. <strong>Deleting your account</strong> does the same on the device you use. To remove everything from a device, remove your playlists, clear Umbra's storage in Android's settings, or uninstall the app.</p>
+<p><strong>Permissions.</strong> Umbra asks only for internet access and to see whether the network is connected. It does not ask for your location, contacts, camera, microphone, files, or to send notifications.</p>
+<p><strong>No identifiers, no tracking.</strong> Umbra has no device ID or advertising ID, and no analytics, crash-reporting, advertising or push-message tools. The app writes technical messages to Android's own system log on your device; they are not sent to us.</p>
+<h2 id="10-what-we-do-not-do">10. What we do not do</h2>
 <ul>
-  <li>No advertising, and no advertising or attribution SDKs.</li>
-  <li>No analytics or usage tracking. We do not measure what you watch.</li>
-  <li>No crash-reporting SDK.</li>
-  <li>No advertising ID, device ID, IMEI, contacts, location, microphone or camera access. Umbra asks only for network access.</li>
-  <li>We do not sell your personal information, and we do not share it with third parties for their own purposes.</li>
+<li>We do not record or analyse what you watch, and we do not build a profile of you.</li>
+<li>We do not show ads, and we do not use advertising, analytics or tracking tools.</li>
+<li>We do not sell your personal data, and we do not share it with anyone for their own purposes.</li>
+<li>We make no automated decisions about you.</li>
 </ul>
-<h2>Other services the app talks to</h2>
+<p>Some of what is in your account, such as favourite channels or collection names, could hint at things like your religion or politics. We use it only to show it back to you, never to work anything out about you.</p>
+<h2 id="11-who-handles-data-for-us-and-where">11. Who handles data for us, and where</h2>
 <ul>
-  <li><strong>Your own sources.</strong> Your playlist provider, server or cloud storage receives your requests and logins directly from the app, exactly as it would with any player. Their privacy practices are their own.</li>
-  <li><strong>Artwork, descriptions and subtitles — TMDB, OMDb and OpenSubtitles.</strong> The app does not talk to these services' data interfaces directly. It sends the request (a film or series title, or a subtitle search) to <strong>our server</strong>, together with your sign-in token if you are signed in. Our server checks that you are signed in, adds our own key for the service, passes the request on, and passes the answer back. It does not send your name, email or account to these services. Its log line holds only the request's path (for example "search/movie", or a film's TMDB number) and whether it worked — never the search words and never who asked. Without an account the request is refused before it goes anywhere. The pictures themselves (posters and backgrounds) are then loaded directly from those services' image servers, and a subtitle file directly from the download link OpenSubtitles gives. Those servers see your device's internet address, as any website would.</li>
-  <li><strong>Shared artwork cache.</strong> With an account, the artwork and descriptions found for a film or series are saved in a shared cache on our server, so that the next device does not have to look them up again. The cache holds details about the film (title, year, poster, plot and similar), never who looked it up, and it is not deleted with your account because it holds nothing about you.</li>
-  <li><strong>Trakt</strong>, only if you connect a Trakt account yourself. If you do, Umbra sends your playback activity (what you are watching and how far through) directly to Trakt so it can appear in your Trakt history. Disconnecting Trakt in Settings stops this. It is off unless you turn it on.</li>
+<li><strong>Supabase</strong> runs our server for us, as our processor: the database, sign-in, the server functions and their logs. Our contract is with Supabase Pte. Ltd. (Singapore). Your account data are stored in the EU (Ireland). Supabase's support staff and some of its sub-processors, including Supabase, Inc. and Amazon Web Services in the United States, may reach data or handle logs and service data outside the EU; the EU's standard contractual clauses in Supabase's data processing agreement cover this. Supabase lists its sub-processors at <a href="https://supabase.com/legal/customer-resources/subprocessor-list">https://supabase.com/legal/customer-resources/subprocessor-list</a>.</li>
+<li><strong>Simply.com A/S</strong> sends the account emails for us, as our processor, from its servers in Denmark.</li>
+<li><strong>GitHub</strong> hosts our web pages at echodisc.github.io (this policy, TV sign-in, Add from your phone, password reset and account deletion). GitHub logs visitors' network addresses for its own security, under GitHub's privacy statement.</li>
 </ul>
-<p>Each of these services is governed by its own privacy policy.</p>
-<h2>Children</h2>
-<p>Umbra is not directed at children. The kids profile is a parental control for the account holder's household; it is not a separate service for children, and it does not cause us to collect anything extra.</p>
-<h2>How long we keep data</h2>
-<p>We keep your account data for as long as your account exists. Watch history is capped at about 5,000 entries per profile; older entries are removed automatically. A pairing package can only be used within 10 minutes.</p>
-<p>Our hosting provider keeps routine technical request logs (such as the time, the address that was requested, your device's internet address and the result) for a short time — about one day on our current plan — and then deletes them.</p>
-<p>When you delete your account, its data is deleted at once — see below.</p>
-<h2>Deleting your account and your data</h2>
-<p>You can delete your account and everything stored with it at any time.</p>
-<p><strong>In the app:</strong> open <strong>Settings</strong>, go to the <strong>Account</strong> section, tap <strong>Delete account</strong>, and confirm with <strong>Delete forever</strong>. The account and its data are deleted from our server immediately, and you are signed out.</p>
-<p><strong>On the web, without the app:</strong> follow the steps at <a href="https://echodisc.github.io/umbra-player/delete-account.html">https://echodisc.github.io/umbra-player/delete-account.html</a>.</p>
-<p><strong>By email:</strong> write to <strong><a href="mailto:umbra.privacy@echodisc.com">umbra.privacy@echodisc.com</a></strong> from the address your account uses, asking for deletion. We will delete the account and all its data within 30 days and confirm when it is done.</p>
-<p>Deleting your account removes your email and account record, your profiles, your encrypted source configurations, your favorites and favorite folders, watch progress and watch history, your hidden groups, collections, interface preferences and any pairing package. We keep no archive copy.</p>
-<p>What remains: if you ever typed a wrong invite code or paired a TV, a record of that attempt (a random account number and the time, without your email) can stay on our server. Once the account is deleted it no longer links to anyone. Routine technical logs are deleted after about a day.</p>
-<p>Deleting the account does not touch the app on your devices. Playlists you added on a device stay on that device until you remove them or uninstall Umbra, which deletes its local database and cached files.</p>
-<h2>Your rights</h2>
-<p>If you are in the EU/EEA or the UK, you have the right to access, correct, export, restrict or delete your personal data, and to object to processing. Write to the address below and we will act on it. You may also complain to your local data protection authority. Our legal basis for processing is the performance of our agreement with you (running your account) and your consent for optional integrations such as Trakt.</p>
-<h2>Changes</h2>
-<p>If this policy changes materially we will update the "last updated" date above and, for significant changes, note it in the app's release notes.</p>
-<h2>Contact</h2>
+<p>TMDB, OMDb and OpenSubtitles receive requests from <strong>our server</strong>, not from you, as described in section 6; your device loads pictures and subtitle files from their servers directly. Your own sources and Trakt (if you connect it) are services you choose; they handle your data under their own policies.</p>
+<h2 id="12-why-we-may-use-your-data-legal-bases">12. Why we may use your data (legal bases)</h2>
+<div class="table"><table>
+<thead><tr><th>Purpose</th><th>Legal basis (GDPR)</th></tr></thead>
+<tbody>
+<tr><td>Running your account and the features you use: sign-in, sync, TV sign-in, Add from your phone, the guide, film details, subtitles, Trakt if you connect it, and the account's emails</td><td>Our agreement with you (Article 6(1)(b))</td></tr>
+<tr><td>Keeping the service safe: access-code checks, limits on tries, records of wrong codes, and our hosting provider's security logs</td><td>Our legitimate interest in protecting the service and its users from abuse (Article 6(1)(f))</td></tr>
+<tr><td>Answering your requests, and keeping records the law asks of us</td><td>Legal obligation (Article 6(1)(c))</td></tr>
+</tbody></table></div>
+<h2 id="13-how-long-we-keep-data">13. How long we keep data</h2>
+<div class="table"><table>
+<thead><tr><th>What</th><th>How long</th></tr></thead>
+<tbody>
+<tr><td>Your account and everything in section 2</td><td>Until you delete your account. An account that is never confirmed or switched on is kept until it is deleted; we are adding a clean-up for these</td></tr>
+<tr><td>TV sign-in records</td><td>At the earliest 70 minutes after the code was made (the locked password: until the TV collects it)</td></tr>
+<tr><td>Add from your phone records</td><td>At the earliest 25 minutes after the code was made (the locked details: until the TV collects them or closes the code)</td></tr>
+<tr><td>The older pairing: package and tries</td><td>Package until you pair again or delete your account; tries with no automatic end date yet (section 4)</td></tr>
+<tr><td>Records of wrong access codes</td><td>No automatic end date yet (section 1)</td></tr>
+<tr><td>Our hosting provider's request logs</td><td>One day</td></tr>
+<tr><td>Logs of the emails sent for your account</td><td>Kept by Simply.com for a limited time under its agreement with us</td></tr>
+<tr><td>Your emails to us</td><td>Until the matter is settled, and at most two years after our last message</td></tr>
+<tr><td>Shared film cache and guide listings</td><td>Hold no personal data (sections 5 and 6)</td></tr>
+<tr><td>Data on your device</td><td>Until you remove it (section 9)</td></tr>
+</tbody></table></div>
+<h2 id="14-deleting-your-account-and-your-data">14. Deleting your account and your data</h2>
+<p>You can delete your account and everything stored with it at any time:</p>
+<ul>
+<li><strong>In the app:</strong> <strong>Settings → Account → Delete account</strong>, then confirm with <strong>Delete forever</strong>. The account and its data are deleted from our server at once, and you are signed out.</li>
+<li><strong>On the web, without the app:</strong> <a href="https://echodisc.github.io/umbra-player/delete-account.html">https://echodisc.github.io/umbra-player/delete-account.html</a>.</li>
+<li><strong>By email:</strong> write to <strong><a href="mailto:umbra.privacy@echodisc.com">umbra.privacy@echodisc.com</a></strong> from the address your account uses. We delete the account within 30 days and tell you when it is done.</li>
+</ul>
+<p><strong>What is deleted:</strong> your email address and account record, your name, profiles and kids PIN, your encrypted playlists and servers, favourites and folders, collections, hidden groups, where you stopped, linked channels, display settings, TV sign-in and Add from your phone records, and any package from the older pairing. We keep no archive copy.</p>
+<p><strong>What remains:</strong> records of wrong access codes and of the older pairing's tries (an ID number and the time, which no longer point to anyone); our hosting provider's and Simply.com's routine logs, for the times in section 13; and the shared film cache, which holds nothing about you.</p>
+<p><strong>On your devices:</strong> deleting your account does not remove what the app keeps on your devices (section 9). Remove it there.</p>
+<h2 id="15-children">15. Children</h2>
+<p>Umbra is for adults: you must be 18 or older to have an account. The kids profile is a parental control inside an adult's account, not a service for children. It adds only a profile name and, if you set one, a PIN stored as a one-way hash.</p>
+<h2 id="16-your-rights">16. Your rights</h2>
+<p>You have the right to see the personal data we hold about you and get a copy, to have it corrected or deleted, to get it in a machine-readable form to take elsewhere, to have its use restricted, and to object to uses based on our legitimate interests (section 12).</p>
+<p>Write to <strong><a href="mailto:umbra.privacy@echodisc.com">umbra.privacy@echodisc.com</a></strong>, preferably from your account's address. We may ask you to confirm that the account is yours. We answer within one month.</p>
+<p>You can also complain to the Danish data protection authority, <strong>Datatilsynet</strong>, Carl Jacobsens Vej 35, 2500 Valby, Denmark, <a href="https://www.datatilsynet.dk">https://www.datatilsynet.dk</a>, or to the authority where you live.</p>
+<h2 id="17-security">17. Security</h2>
+<p>All traffic between the app, our pages and our server uses encrypted connections (HTTPS). Each account can reach only its own data on our server. Logins saved to your account are encrypted as described in section</p>
+<ol>
+<li>If something goes wrong that puts your data at risk, we tell you and the</li>
+</ol>
+<p>authorities as the law requires.</p>
+<p>Found a security problem? See <a href="https://echodisc.github.io/umbra-player/security.html">https://echodisc.github.io/umbra-player/security.html</a>.</p>
+<h2 id="18-changes">18. Changes</h2>
+<p>When this policy changes, we update the date at the top. For a significant change, we tell you by email or in the app before it applies.</p>
+<h2 id="19-contact">19. Contact</h2>
 <p>Umbra Player is made by <strong>EchoDisc</strong>.</p>
-<p>Questions and support: <strong><a href="mailto:umbra.support@echodisc.com">umbra.support@echodisc.com</a></strong>. Privacy questions and data-deletion requests: <strong><a href="mailto:umbra.privacy@echodisc.com">umbra.privacy@echodisc.com</a></strong>.</p>
+<ul>
+<li>Privacy questions and requests, and deletion: <strong><a href="mailto:umbra.privacy@echodisc.com">umbra.privacy@echodisc.com</a></strong></li>
+<li>Support: <strong><a href="mailto:umbra.support@echodisc.com">umbra.support@echodisc.com</a></strong></li>
+<li>Terms of use: <a href="https://echodisc.github.io/umbra-player/terms.html">https://echodisc.github.io/umbra-player/terms.html</a></li>
+</ul>
 </main>
 </body>
 </html>
