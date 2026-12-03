@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ttkjuoktaedevnapduds.supabase.co; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d0f14">
+<title>Feedback for Umbra on your TV</title>
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.mjs"></script>
+</head>
+<body>
+<main>
+  <p class="brand"><span class="mark" aria-hidden="true"></span>Umbra</p>
+
+  <noscript><p class="error">This page needs JavaScript. Turn it on in your browser and open the page again.</p></noscript>
+
+  <!-- opened by the QR: the code is being looked up -->
+  <section id="s-check" hidden>
+    <h1>Feedback</h1>
+    <p class="status" id="check-status" role="status">Checking the code on your TV…</p>
+    <p class="error" id="check-error" role="alert" hidden></p>
+    <button type="button" class="plain" id="check-again" hidden>Try again</button>
+  </section>
+
+  <!-- opened with no code in the address, or the code ended: type it -->
+  <section id="s-code" hidden>
+    <h1>Feedback</h1>
+    <form id="f-code" method="post" novalidate>
+      <label for="code-input">The code on your TV</label>
+      <input id="code-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="ABCD EFGH" aria-describedby="code-error">
+      <p class="error" id="code-error" role="alert" hidden></p>
+      <button type="submit" class="plain" id="code-go">Continue</button>
+    </form>
+  </section>
+
+  <!-- the text -->
+  <section id="s-form" hidden>
+    <h1>Feedback</h1>
+    <div class="codebox"><span class="codebox-label">Your TV shows</span><strong class="code" id="form-code"></strong></div>
+    <form id="f-send" method="post" novalidate>
+      <div class="seg" role="group" aria-label="Kind of feedback">
+        <button type="button" id="kind-problem" aria-pressed="true">Problem</button>
+        <button type="button" id="kind-idea" aria-pressed="false">Idea</button>
+      </div>
+      <label for="text-input" id="text-label">What went wrong?</label>
+      <div class="area" id="text-area">
+        <textarea id="text-input" autocomplete="off" autocapitalize="sentences" aria-describedby="text-hint text-count text-error"></textarea>
+        <span class="count" id="text-count">0 / 2000</span>
+      </div>
+      <p class="hint" id="text-hint">Leave out names, passwords and other personal details. Nothing is sent until you press Send to my TV.</p>
+      <p class="error" id="text-error" role="alert" hidden></p>
+      <p class="error" id="send-error" role="alert" hidden></p>
+      <button type="submit" class="plain" id="send-go">Send to my TV</button>
+    </form>
+  </section>
+
+  <section id="s-sent" hidden>
+    <div class="ring" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+    <h1>Sent</h1>
+    <p class="body" id="sent-finish">Finish on your TV</p>
+    <p class="quiet">You can close this page.</p>
+  </section>
+
+  <!-- the visit ends here: the code ended, already sent, too many tries, an old browser, a frame -->
+  <section id="s-stop" hidden>
+    <div class="ring" aria-hidden="true">
+      <span id="stop-clock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg></span>
+      <span id="stop-alert" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.6v.01"/></svg></span>
+    </div>
+    <h1 id="stop-title"></h1>
+    <p class="body" id="stop-line" role="alert"></p>
+  </section>
+
+  <p class="foot">Made by EchoDisc. <a href="../privacy.html">Privacy policy</a></p>
+</main>
+</body>
+</html>
