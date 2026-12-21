@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "published": "2026-12-21T02:56:03Z",
+  "published": "2026-12-21T16:38:12Z",
   "apks": {
-    "armeabi-v7a": {"versionCode": 26122103, "versionName": "1.0.0", "url": "https://github.com/echodisc/umbra-player/releases/download/family-26122103/umbra-family-26122103-armeabi-v7a.apk", "size": 39836648, "sha256": "048889efc32962a8b69a690bb430fbfb853910706a4200bcefc13f819a8cab78"},
-    "arm64-v8a": {"versionCode": 26122103, "versionName": "1.0.0", "url": "https://github.com/echodisc/umbra-player/releases/download/family-26122103/umbra-family-26122103-arm64-v8a.apk", "size": 42090918, "sha256": "0105dbde49b153469c380898f798f380d017f558d2bf77a5c2c7060419680fd8"}
+    "armeabi-v7a": {"versionCode": 26122117, "versionName": "1.0.0", "url": "https://github.com/echodisc/umbra-player/releases/download/family-26122117/umbra-family-26122117-armeabi-v7a.apk", "size": 39918112, "sha256": "7603f1df22a1d907397ec297355e99effe4902326a15b4fd207cbe2b24096f81"},
+    "arm64-v8a": {"versionCode": 26122117, "versionName": "1.0.0", "url": "https://github.com/echodisc/umbra-player/releases/download/family-26122117/umbra-family-26122117-arm64-v8a.apk", "size": 42090462, "sha256": "19833116aebee4ec2e6293a2d5da3a15988b6bb3b69401de8c64f3cc4895dbdb"}
   }
 }
