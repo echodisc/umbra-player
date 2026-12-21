@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ttkjuoktaedevnapduds.supabase.co; img-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0d0f14">
+<title>Tell us what's wrong · Umbra</title>
+<link rel="stylesheet" href="page.css">
+<script type="module" src="page.mjs"></script>
+</head>
+<body>
+<main>
+  <header class="top">
+    <p class="brand"><span class="mark" aria-hidden="true"></span>Umbra</p>
+    <p class="timer" id="timer" role="timer" aria-live="off" hidden></p>
+  </header>
+
+  <noscript><p class="error">This page needs JavaScript. Turn it on in your browser and open the page again.</p></noscript>
+
+  <section id="s-check" hidden>
+    <h1>Feedback</h1>
+    <p class="status" role="status">Connecting to your TV…</p>
+  </section>
+
+  <!-- the conversation with the assistant -->
+  <section id="s-chat" hidden>
+    <p class="for" id="chat-for"></p>
+    <p class="notice" id="notice" role="status" hidden></p>
+    <ol class="log" id="chat-log" aria-live="polite"></ol>
+    <form id="f-say" method="post" novalidate>
+      <label class="sr" for="say-input">Your message</label>
+      <textarea id="say-input" rows="3" autocomplete="off" autocapitalize="sentences" placeholder="Talk or type here"></textarea>
+      <p class="hint" id="say-hint" hidden>Check the text and fix it if needed, then press Send.</p>
+      <p class="error" id="say-error" role="alert" hidden></p>
+      <div class="row">
+        <button type="button" class="talk" id="talk" aria-describedby="talk-help" aria-pressed="false">
+          <span class="meter" aria-hidden="true"><span id="meter-bar"></span></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>
+          <span id="talk-label">Talk</span>
+          <span class="clock" id="talk-clock" hidden>0:00</span>
+        </button>
+        <button type="submit" class="plain" id="say-go">Send</button>
+      </div>
+      <p class="quiet" id="talk-help">Hold to talk, or tap to start and tap again to stop. Danish or English.</p>
+      <fieldset class="share">
+        <legend>Sent with your feedback</legend>
+        <label class="tick"><input type="checkbox" id="who-tick"> <span>Include who I am <small id="who-note">(your Umbra account, so Edin can ask you about it)</small></span></label>
+        <label class="tick"><input type="checkbox" id="logs-tick"> <span>Include the TV's recent log <small>(helps find the cause; passwords and addresses are removed)</small></span></label>
+      </fieldset>
+      <button type="button" class="link" id="done-go">I'm done, send it</button>
+    </form>
+  </section>
+
+  <section id="s-done" hidden>
+    <div class="ring ok" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
+    <h1>Sent, thank you</h1>
+    <ul class="summary" id="done-summary"></ul>
+    <p class="quiet">It went to the developer. You can close this page.</p>
+  </section>
+
+  <section id="s-stop" hidden>
+    <div class="ring" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg></div>
+    <h1 id="stop-title"></h1>
+    <p class="body" id="stop-line" role="alert"></p>
+  </section>
+
+  <p class="foot">Made by EchoDisc. Leave out passwords and other personal details. <a href="../privacy.html">Privacy policy</a></p>
+</main>
+</body>
+</html>

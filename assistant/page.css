@@ -1,0 +1,106 @@
+/* R5-58 — the feedback assistant page. Dark always, with the tokens and
+   column of site/report/page.css. Everything tappable is at least 44 px
+   high; the talk button is big (a thumb, at a TV, in the dark). */
+:root {
+  color-scheme: dark;
+  --bg: #0d0f14;
+  --ink: #e8ecf5;
+  --ink-soft: #c3cad8;
+  --muted: #8a93a6;
+  --line: #262b37;
+  --line-hi: #3a4252;
+  --panel: #151922;
+  --field: #12151d;
+  --link: #5cb8ff;
+  --accent: #2f8fdf;
+  --error: #ff8a95;
+  --ok: #3ddc97;
+  --rec: #ff4d6d;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+main { max-width: 460px; margin: 0 auto; padding: 16px 16px 28px; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; font-weight: 600; letter-spacing: 0.06em; line-height: 28px; }
+.mark {
+  width: 28px; height: 28px; flex: none; border-radius: 50%;
+  background:
+    radial-gradient(circle at 60% 42%, var(--bg) 0 47%, transparent 50%),
+    conic-gradient(from 210deg, #ff8a3d, #ffe066, #9be8ff, #2fb7ff, #8a5cff, #ff4d6d, #ff8a3d);
+}
+.timer {
+  margin: 0; padding: 4px 12px; border: 1px solid var(--line-hi); border-radius: 999px;
+  color: var(--ink-soft); font-variant-numeric: tabular-nums; font-size: 16px;
+}
+.timer.low { color: var(--error); border-color: var(--error); }
+
+h1 { font-size: 26px; font-weight: 300; line-height: 1.2; margin: 20px 0 0; }
+p { color: var(--ink-soft); margin: 0; }
+.for { margin-top: 14px; color: var(--muted); font-size: 15px; }
+.status, .body { margin-top: 12px; }
+.quiet { margin-top: 10px; color: var(--muted); font-size: 14px; }
+.hint { margin-top: 8px; color: var(--ok); font-size: 15px; }
+.error { margin-top: 8px; color: var(--error); font-size: 15px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+.log { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.log li { max-width: 88%; padding: 10px 14px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log li.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+.log li.me { align-self: flex-end; background: #1d3550; }
+.log li.wait { color: var(--muted); font-style: italic; }
+
+form { margin: 14px 0 0; }
+label { display: block; margin-top: 12px; color: var(--ink-soft); font-size: 15px; }
+textarea {
+  display: block; width: 100%; margin-top: 6px; padding: 12px 14px;
+  background: var(--field); color: var(--ink); border: 1px solid var(--line-hi);
+  border-radius: 14px; font: inherit; resize: vertical; min-height: 88px;
+}
+textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.row { display: flex; gap: 10px; margin-top: 12px; }
+button { font: inherit; cursor: pointer; }
+.plain {
+  min-height: 52px; padding: 0 22px; border: 0; border-radius: 14px;
+  background: var(--accent); color: #fff; font-weight: 600;
+}
+.plain:disabled { opacity: 0.55; }
+.talk {
+  flex: 1; min-height: 64px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  border: 1px solid var(--line-hi); border-radius: 16px; background: var(--panel); color: var(--ink);
+  font-weight: 600; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.talk svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.talk { position: relative; overflow: hidden; }
+.talk > * { position: relative; }
+.talk.rec { background: #3a1620; border-color: var(--rec); color: #fff; }
+.talk.rec svg { color: var(--rec); animation: pulse 1.2s ease-in-out infinite; }
+.meter { position: absolute !important; inset: 0; pointer-events: none; }
+.meter span { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: rgba(255, 77, 109, 0.35); transform-origin: left; transform: scaleX(0); transition: transform 80ms linear; }
+.clock { font-variant-numeric: tabular-nums; font-weight: 500; opacity: 0.9; }
+@keyframes pulse { 50% { transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { .talk.rec svg { animation: none; } .meter span { transition: none; } }
+.notice { margin-top: 12px; padding: 10px 14px; border-radius: 14px; background: #2a2412; border: 1px solid #5a4a1a; color: #ffe2a0; font-size: 15px; }
+.log li.kept { align-self: flex-end; color: var(--muted); font-style: italic; background: none; padding: 2px 6px; }
+.talk:disabled { opacity: 0.45; }
+.tick { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding-top: 10px; }
+.tick input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; }
+.link { margin-top: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--link); text-decoration: underline; }
+
+.ring { width: 64px; height: 64px; margin-top: 28px; border-radius: 50%; border: 2px solid var(--line-hi); display: grid; place-items: center; color: var(--ink-soft); }
+.ring.ok { border-color: var(--ok); color: var(--ok); }
+.ring svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.summary { margin: 12px 0 0; padding-left: 20px; color: var(--ink-soft); }
+.foot { margin-top: 32px; color: var(--muted); font-size: 13px; }
+.foot a { color: var(--link); }
+.share { margin: 14px 0 0; padding: 4px 12px 8px; border: 1px solid var(--line); border-radius: 14px; }
+.share legend { padding: 0 6px; color: var(--muted); font-size: 14px; }
+.share small { display: block; color: var(--muted); font-size: 14px; }
