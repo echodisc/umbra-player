@@ -146,8 +146,8 @@ export function tvLine(tv) {
 export function reportLines(report) {
   if (!report || typeof report !== 'object') return [];
   const out = [];
-  if (report.title) out.push(report.title);
-  if (report.what_happened) out.push(report.what_happened);
+  if (report.summary) out.push(report.summary);
+  if (report.actual && report.actual !== 'unknown') out.push(report.actual);
   if (report.where) out.push(`Where: ${report.where}`);
   return out;
 }
