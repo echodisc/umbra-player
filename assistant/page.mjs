@@ -7,37 +7,38 @@
  * with the project's publishable key (public by design, as site/report).
  * The OpenAI key is never here: the server holds it.
  *
- * DICTATION, made dependable after Edin's first real try (22 Dec: "Had
- * 4-5 fails just for this feedback round", "trust putting down the phone
- * for a sec while its recording"):
+ * TALKING (Edin, 21 to 23 Dec):
  *   - One microphone button: tap to start and tap to stop, or hold while
- *     talking. It answers at once; the microphone stays open after the
- *     first press so later presses start instantly.
- *   - Speech is cut into pieces at real pauses (0.8 s, after 12 s; at 25 s
- *     at the latest). Each piece is a whole recording of its own, kept on
- *     the phone (IndexedDB) the moment it ends, sent in order, and deleted
- *     only once the server has it. A failed send is tried again quietly,
- *     forever, with a growing wait; nothing is ever thrown away, and
- *     recording goes on meanwhile. The server takes pieces of many
- *     minutes, so a phone that slept mid-piece loses nothing.
- *   - The cutting runs on a timer, not on screen frames (frames stop when
- *     the screen is off: the 22 Dec fault). The screen is kept awake while
- *     recording (Wake Lock, where the browser has it). If the page goes to
- *     the background, the piece so far is sent at once. If the phone stops
- *     the microphone anyway, the page says so plainly and keeps what came
- *     before.
- *   - One line under the text box says what is going on; no error pop-ups.
- *   - One big Send: it stops the recording, waits for the last pieces and
- *     sends the text. The assistant asks its questions after Send.
- *   - What went wrong on the way (uploads retried, the longest wait, the
- *     page sent to the background, the microphone stopped) goes to the
- *     server with Send, as one note in the report for Edin.
+ *     talking. A pause never ends the recording, however long; only the
+ *     person does, or 15 minutes.
+ *   - The words show about a second after they are spoken (live.mjs:
+ *     OpenAI's live transcription), and correct themselves: the page also
+ *     records everything, sends it in pieces, and each piece, written out a
+ *     second time with what came before it, takes the live words' place
+ *     (createTranscript). With no live line the text comes piece by piece.
+ *   - Pieces end at a finished sentence or a long silence, else by time with
+ *     an overlap, and are joined so that sentences read whole.
+ *   - NOTHING IS LOST: the sound is on the phone (IndexedDB) every four
+ *     seconds while it is recorded, and goes only when the server has it. A
+ *     failed send is tried again quietly, forever, also after a reload. The
+ *     recorder runs on a timer (screen frames stop with the screen), and the
+ *     screen is kept awake while recording.
+ *   - One line says what is going on; no error pop-ups while talking.
+ *   - One big Send. THE REPORT IS WITH EDIN FROM THE FIRST SEND (23 Dec: "I
+ *     want it to send also if you dont answer"); the page says so, and that
+ *     answering the assistant is optional.
+ *   - What went wrong on the way goes along with Send, for the report.
  */
 
 import {
   browserLabel,
   contextTail,
+  createLiveMap,
+  createPauseMeter,
   createPieceQueue,
+  createTranscript,
+  cutReason,
+  endsSentence,
   failReason,
   formatLeft,
   joinText,
@@ -45,16 +46,16 @@ import {
   levelOf,
   MIN_PIECE_MS,
   outcome,
+  OVERLAP_MS,
   pickRecordType,
   pressKind,
-  QUIET_LEVEL,
   reportLines,
-  shouldCut,
   stateLine,
   toBase64,
   tokenFromHash,
   tvLine,
 } from './chat.mjs';
+import { createLive } from './live.mjs';
 
 const SUPABASE_URL = 'https://ttkjuoktaedevnapduds.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_cHv1BHh4ZGfMxWFJPg8LBg_FrPXCXhQ';
@@ -67,34 +68,38 @@ const TICK_MS = 120; // the recorder's clock: a timer, never screen frames
 // Measured with the real transcriber: no loss from 128 down to 64, a
 // channel name lost at 32 in a noisy room (58.md).
 const MAX_EVENTS = 30;
+const SLICE_MS = 1000; // how often the sound is put away on the phone: the most a closed page loses
+const HAND_BACK_MS = 8000; // the box is the person's again by then
+const SEND_WHEN_LEFT_MS = 45000; // unsent words go by themselves by then
 
 const MSG = {
   noNetwork: "No connection. Check your phone's internet; what you wrote stays here.",
   retry: 'Something went wrong. Try again in a moment; what you wrote stays here.',
   busy: 'One moment, still working on the last one.',
   noMic: 'The microphone is not available. Type instead, or allow the microphone in your browser settings.',
-  micStopped: 'The phone stopped the microphone (the screen may have gone off). What you said so far is kept. Tap the microphone to go on.',
+  micStopped: 'The phone stopped the microphone. What you said so far is kept. Tap the microphone to go on.',
+  longest: (minutes) => `That was ${minutes} minutes, the most in one go. Everything you said is kept. Tap the microphone to go on.`,
   write: 'Talk or write a few words first.',
-  full: "This conversation is full. Press That's all, then start a new one on the TV.",
+  nothingNew: 'It is already with Edin. Talk or write something to add more.',
+  full: "This conversation is full. Everything sent is with Edin. For more, start a new one on the TV.",
   storeFull: "This recording could not be kept right now. Please type the rest.",
   pieceRefused: 'One piece of the recording could not be sent. Please type what you said last.',
 };
 
 const STOPS = {
   gone: ['This link has ended', 'Open Feedback on the TV again and scan the new code.'],
-  ended: ['Time is up', 'What you wrote and said was sent to the developer. Thank you.'],
+  ended: ['Time is up', 'What you sent and said is with Edin. Thank you.'],
   browser: ['This page needs a newer browser', 'Open it in another browser, or use Feedback on the TV.'],
 };
 
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const SCREENS = ['s-check', 's-chat', 's-done', 's-stop'];
 
-/** @type {{session: string, endAt: number, tv: any, includeLogs: boolean, who: boolean, whoLocked: boolean, segment: number, seq: number} | null} */
+/** @type {{session: string, endAt: number, tv: any, includeLogs: boolean, who: boolean, whoLocked: boolean, segment: number, recordMinutes: number, live: boolean, sent: boolean, seq: number} | null} */
 let state = null;
 let timer = 0;
 let viaVoice = false;
 let sending = false;
-let questions = 0;
 
 /** What went wrong on the way, sent with Send for the report (the
  * queue counts the retries; these two the page itself). */
@@ -121,7 +126,12 @@ function show(id) {
 }
 
 function keep() {
-  if (state) sessionStorage.setItem(KEEP, JSON.stringify({ ...state, trouble: troubleNow() }));
+  if (!state) return;
+  // Only checked words: what is still being spoken comes back from its sound.
+  const box = locked ? transcript.settled() : { text: $('say-input').value, seqs: [] };
+  sessionStorage.setItem(KEEP, JSON.stringify({
+    ...state, text: box.text, inBox: [...inBox, ...box.seqs], viaVoice, trouble: troubleNow(),
+  }));
 }
 
 function stop(kind) {
@@ -136,9 +146,10 @@ function stop(kind) {
   show('s-stop');
 }
 
-async function call(body, { keepalive = false } = {}) {
+/** One call. [onFirst] gets the first line of an answer that comes in two. */
+async function call(body, timeoutMs = TIMEOUT_MS, onFirst = undefined) {
   const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const t = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(FUNCTION_URL, {
       method: 'POST',
@@ -147,12 +158,12 @@ async function call(body, { keepalive = false } = {}) {
       signal: controller.signal,
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
-      keepalive,
     });
     let data = null;
     try {
-      data = await res.json();
-    } catch {
+      data = onFirst && res.ok ? await lastLine(res, onFirst) : await res.json();
+    } catch (e) {
+      if (onFirst && res.ok) throw e; // the line broke half-way
       data = null;
     }
     return { status: res.status, body: data, kind: outcome(res.status, data) };
@@ -161,6 +172,27 @@ async function call(body, { keepalive = false } = {}) {
   } finally {
     clearTimeout(t);
   }
+}
+
+/** Reads an answer of one or more lines of JSON as they come; gives the
+ * first to [onFirst] at once, and returns the last. */
+async function lastLine(res, onFirst) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let first = true;
+  for (;;) {
+    const { done: over, value } = await reader.read();
+    text += over ? decoder.decode() : decoder.decode(value, { stream: true });
+    const end = text.indexOf('\n');
+    if (first && end >= 0) {
+      first = false;
+      onFirst(JSON.parse(text.slice(0, end)));
+    }
+    if (over) break;
+  }
+  const lines = text.split('\n').filter((l) => l.trim());
+  return JSON.parse(lines[lines.length - 1]);
 }
 
 // ---------------- the session timer (the server's; refreshed by every answer) ----------------
@@ -176,10 +208,14 @@ function startTimer() {
   el.hidden = false;
   const tick = () => {
     const left = state ? state.endAt - Date.now() : 0;
-    el.textContent = formatLeft(left);
+    el.textContent = `${formatLeft(left)} left`;
     el.classList.toggle('low', left < 60000);
     el.setAttribute('aria-label', `Time left ${formatLeft(left)}`);
-    if (left <= 0) stop('ended');
+    const busy = recording || sending || running.size > 0 || queue.waiting > 0;
+    // Words still in the box go by themselves before the time is up.
+    if (left <= SEND_WHEN_LEFT_MS && !busy && !locked && $('say-input').value.trim()) send();
+    // While something is on its way the server decides, not this clock.
+    else if (left <= 0 && !busy) stop('ended');
   };
   tick();
   clearInterval(timer);
@@ -215,8 +251,10 @@ function showState() {
     recording,
     waiting: queue.waiting,
     failing: queue.failing,
-    writing: queue.busy,
+    writing: queue.busy || locked,
     seconds: recording ? Math.floor((Date.now() - startedAt) / 1000) : undefined,
+    left: recording && state ? state.recordMinutes * 60 - (Date.now() - startedAt) / 1000 : undefined,
+    live: live.on,
     reason: queue.lastFail ? failReason(queue.lastFail.kind, queue.lastFail.status) : undefined,
   });
 }
@@ -260,9 +298,9 @@ function setSending(on, label = 'Send') {
   $('say-go').textContent = label;
 }
 
-/** The one big Send: stop recording, wait for the last pieces, send. */
-async function send(event) {
-  event?.preventDefault();
+/** The one big Send: stop recording, wait for the last words, send. */
+async function send(submitted) {
+  submitted?.preventDefault();
   if (sending || !state) return;
   setSending(true, 'Sending…');
   await stopRecording();
@@ -271,46 +309,82 @@ async function send(event) {
   const box = $('say-input');
   const text = box.value.trim();
   if (!text) {
-    setSending(false);
-    if (keptCount === 0) sayError(MSG.write);
+    setSending(false, sendLabel());
+    if (keptCount === 0) sayError(state.sent ? MSG.nothingNew : MSG.write);
     return;
   }
   sayError('');
-  addLine(text, 'me');
+  const mine = addLine(text, 'me');
+  let wait = null;
   box.value = '';
-  $('say-hint')?.setAttribute('hidden', '');
-  const wait = addLine('…', 'bot wait');
-  const r = await call({
-    action: 'say',
-    session: state.session,
-    text,
-    via: viaVoice ? 'voice' : 'typed',
-    trouble: troubleNow(),
-    ...shareSwitches(),
+  const r = await say(text, () => {
+    addLine('Sent to Edin. You can close this page now.', 'sent');
+    wait = addLine('…', 'bot wait');
+    setSending(false, sendLabel());
   });
-  wait.remove();
-  setSending(false);
-  if (r.kind !== 'ok') event('send message', { kind: r.kind, status: r.status, reason: failReason(r.kind, r.status) });
-  if (common(r)) {
-    // The words are not lost: back into the box to send again.
-    if (r.kind !== 'ended' && r.kind !== 'gone') box.value = joinText(text, box.value);
+  wait?.remove();
+  if (!r.body?.sent) setSending(false, sendLabel());
+  if (r.kind !== 'ok') {
+    // Not lost: back into the box, to send again.
+    mine.remove();
+    box.value = joinText(text, box.value);
+    keep();
+    event('send message', { kind: r.kind, status: r.status, reason: failReason(r.kind, r.status) });
+    if (!common(r)) sayError(notSent(r));
     return;
   }
-  if (r.kind !== 'ok') {
-    box.value = joinText(text, box.value);
-    return sayError(notSent(r));
-  }
-  viaVoice = false;
   setEndsIn(r.body.ends_in);
-  addLine(r.body.say, 'bot');
-  if (!r.body.done) {
-    questions++;
-    $('done-go').hidden = false;
-  }
-  if (r.body.done) setTimeout(() => done(r.body.report), 1200);
+  showAnswer(r.body);
 }
 
-/** "That's all": what is in the box goes too, then the report. */
+/** Sends one message, with the pieces of speech whose words are in it.
+ * [onSaved] runs the moment it is with Edin; the assistant's answer comes
+ * after. */
+async function say(text, onSaved = () => {}) {
+  const seqs = [...inBox];
+  let saved = false;
+  const isSaved = () => {
+    if (saved || !state) return;
+    saved = true;
+    for (const seq of seqs) inBox.delete(seq);
+    viaVoice = false;
+    state.sent = true;
+    keep();
+    onSaved();
+  };
+  const r = await call({
+    action: 'say', session: state?.session, text, via: viaVoice ? 'voice' : 'typed', seqs, stream: true,
+    trouble: troubleNow(), ...shareSwitches(),
+  }, TIMEOUT_MS, (first) => first?.sent && isSaved());
+  if (r.kind === 'ok') isSaved();
+  // Saved, but the line broke before the assistant answered: it is sent.
+  else if (saved) return { status: 200, kind: 'ok', body: { sent: true, done: false, say: '', assistant: false, report: null } };
+  return r;
+}
+
+const sendLabel = () => (state?.sent ? 'Send more' : 'Send');
+
+/** What the assistant says after it was sent; a question is optional. */
+function showAnswer(body) {
+  $('done-go').hidden = false;
+  if (!body.say) return;
+  if (body.done) {
+    addLine(body.say, 'bot');
+    setTimeout(() => !recording && !sending && !$('say-input').value.trim() && done(body.report), 1800);
+    return;
+  }
+  const li = addLine('', 'bot');
+  if (body.assistant !== false) {
+    const label = document.createElement('small');
+    label.textContent = 'Only if you like:';
+    li.append(label);
+  }
+  li.append(body.say);
+  li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('say-input').placeholder = 'Answer or add more, only if you like';
+}
+
+/** "I'm done": what is in the box goes too, then the thank-you. */
 async function finishNow() {
   if (sending || !state) return;
   setSending(true, 'Sending…');
@@ -319,17 +393,24 @@ async function finishNow() {
   if (!state) return;
   const left = $('say-input').value.trim();
   if (left) {
-    const s = await call({ action: 'say', session: state.session, text: left, via: viaVoice ? 'voice' : 'typed', trouble: troubleNow(), ...shareSwitches() });
-    if (s.kind === 'ok' && s.body.done) {
+    const s = await say(left);
+    if (s.kind !== 'ok') {
+      setSending(false, sendLabel());
+      event('send message', { kind: s.kind, status: s.status, reason: failReason(s.kind, s.status) });
+      if (!common(s)) sayError(notSent(s));
+      return;
+    }
+    $('say-input').value = '';
+    if (s.body.done) {
       setSending(false);
       return done(s.body.report);
     }
   }
   if (!state) return;
   const r = await call({ action: 'finish', session: state.session, trouble: troubleNow(), ...shareSwitches() });
-  setSending(false);
+  setSending(false, sendLabel());
   if (r.kind === 'ok') return done(r.body?.report);
-  if (r.kind !== 'ok') event('finish', { kind: r.kind, status: r.status, reason: failReason(r.kind, r.status) });
+  event('finish', { kind: r.kind, status: r.status, reason: failReason(r.kind, r.status) });
   if (!common(r)) sayError(notSent(r));
 }
 
@@ -379,10 +460,14 @@ function db() {
   if (dbOpening) return dbOpening;
   dbOpening = new Promise((resolve) => {
     try {
-      const req = indexedDB.open('umbra-assistant', 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('pieces', { keyPath: 'key' });
+      const req = indexedDB.open('umbra-assistant', 2);
+      req.onupgradeneeded = () => {
+        for (const name of ['pieces', 'slices']) {
+          if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'key' });
+        }
+      };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onerror = req.onblocked = () => resolve(null);
     } catch {
       resolve(null); // a private window without storage: memory only
     }
@@ -390,24 +475,39 @@ function db() {
   return dbOpening;
 }
 
+/** Work on both stores in one go: all of it happens, or none. */
 async function idb(mode, work) {
   const d = await db();
   if (!d) return null;
   return new Promise((resolve) => {
     try {
-      const tx = d.transaction('pieces', mode);
-      const req = work(tx.objectStore('pieces'));
+      const tx = d.transaction(['pieces', 'slices'], mode);
+      const req = work(tx.objectStore('pieces'), tx.objectStore('slices'));
       tx.oncomplete = () => resolve(req?.result ?? null);
-      tx.onerror = () => resolve(null);
+      tx.onerror = tx.onabort = () => resolve(null);
     } catch {
       resolve(null);
     }
   });
 }
 
-const savePiece = (p) => idb('readwrite', (s) => s.put({ key: `${p.session}:${p.seq}`, session: p.session, seq: p.seq, blob: p.blob, seconds: p.seconds, mime: p.mime }));
-const forgetPiece = (p) => idb('readwrite', (s) => s.delete(`${p.session}:${p.seq}`));
-const allPieces = () => idb('readonly', (s) => s.getAll());
+const slicesOf = (session, seq) => IDBKeyRange.bound(`${session}:${seq}:`, `${session}:${seq}:\uffff`);
+
+/** A few seconds of a piece still being recorded. */
+const saveSlice = (p, n, blob) => idb('readwrite', (_, slices) => slices.put({
+  key: `${p.session}:${p.seq}:${String(n).padStart(5, '0')}`, session: p.session, seq: p.seq, blob, mime: p.mime, ms: Date.now() - p.at,
+}));
+/** The whole piece takes its slices' place. */
+const savePiece = (p) => idb('readwrite', (pieces, slices) => {
+  slices.delete(slicesOf(p.session, p.seq));
+  return pieces.put({ key: `${p.session}:${p.seq}`, session: p.session, seq: p.seq, blob: p.blob, seconds: p.seconds, mime: p.mime });
+});
+const forgetPiece = (p) => idb('readwrite', (pieces, slices) => {
+  slices.delete(slicesOf(p.session, p.seq));
+  return pieces.delete(`${p.session}:${p.seq}`);
+});
+const allPieces = () => idb('readonly', (pieces) => pieces.getAll());
+const allSlices = () => idb('readonly', (_, slices) => slices.getAll());
 
 // ---------------- dictation: one button, hold or tap ----------------
 
@@ -418,17 +518,111 @@ const recordType = typeof MediaRecorder === 'undefined'
 /** @type {MediaStream|null} */ let mic = null;
 /** @type {AudioContext|null} */ let audioCtx = null;
 /** @type {AnalyserNode|null} */ let analyser = null;
-/** @type {MediaRecorder|null} */ let recorder = null;
+/** The piece being spoken, and every recorder not ended yet (an old one
+ * runs on a moment into the next). @type {any} */ let piece = null;
+/** @type {Set<any>} */ const running = new Set();
 /** @type {any} */ let wakeLock = null;
 let recording = false;
 /** @type {'hold'|'tap'|null} */ let mode = null;
 let downAt = 0;
 let startedAt = 0;
-let pieceAt = 0;
-let quietSince = 0;
 let clock = 0;
+let firstWords = false;
+const pauses = createPauseMeter();
 let keptCount = 0;
 /** @type {Promise<void>|null} */ let stopping = null;
+
+// ---------------- the text: live words, then the checked ones ----------------
+
+const transcript = createTranscript();
+/** The pieces of speech whose words are in the box and not sent yet. */
+const inBox = new Set();
+/** While talking (and until the last words are checked) the box is the
+ * page's; then it is the person's again. */
+let locked = false;
+/** Pieces whose live words were left in the box when it was handed back:
+ * their checked text comes too late to change what the person may edit. */
+const handedBack = new Set();
+let handBack = 0;
+
+function render() {
+  if (!locked) return;
+  const box = $('say-input');
+  const text = transcript.text();
+  if (box.value === text) return;
+  box.value = text;
+  box.scrollTop = box.scrollHeight;
+}
+
+function lockBox() {
+  clearTimeout(handBack);
+  if (!locked) transcript.begin($('say-input').value);
+  locked = true;
+  $('say-input').readOnly = true;
+}
+
+/** Hands the box back when every word is checked, or [late]: then with the
+ * live words where the checked ones have not come. */
+function unlockBox(late = false) {
+  if (!locked || recording || running.size > 0) return;
+  if (!late && transcript.waiting() > 0) return;
+  clearTimeout(handBack);
+  render();
+  for (const seq of transcript.seqs()) {
+    inBox.add(seq);
+    viaVoice = true;
+  }
+  for (const seq of transcript.open_()) if (transcript.shows(seq)) handedBack.add(seq);
+  locked = false;
+  $('say-input').readOnly = false;
+  keep();
+  showState();
+}
+
+function wordsShown(fromLive) {
+  if (firstWords || !recording) return;
+  firstWords = true;
+  event('first words on screen', { ms: Date.now() - startedAt, reason: fromLive ? 'live' : 'after a piece' });
+}
+
+// ---------------- the live line (never needed) ----------------
+
+const liveMap = createLiveMap((seq, text) => {
+  transcript.live(seq, text);
+  render();
+});
+let liveAsked = 0;
+let liveTries = 0;
+const live = createLive({
+  async getKey() {
+    liveAsked = Date.now();
+    const r = await call({ action: 'live', session: state?.session }, 15000);
+    if (r.kind !== 'ok') return { live: false, notice: failReason(r.kind, r.status) };
+    return r.body;
+  },
+  onEvent(e) {
+    if (liveMap.event(e)) wordsShown(true);
+    else if (e?.type === 'error' && !/commit/i.test(`${e.error?.code} ${e.error?.message}`)) {
+      event('live text error', { reason: String(e.error?.message ?? '').slice(0, 80) });
+    }
+  },
+  onState(now, why) {
+    if (now === 'on') {
+      liveTries = 0;
+      event('live text connected', { ms: Date.now() - liveAsked });
+    } else {
+      liveMap.reset();
+      event('no live text', { reason: why });
+      // Only worth another try while somebody is talking.
+      if (recording && liveTries < 4) setTimeout(() => recording && startLive(), 1500 * 2 ** liveTries++);
+    }
+    showState();
+  },
+});
+
+function startLive() {
+  if (state?.live) live.connect();
+}
 
 async function openMic() {
   if (mic && mic.getAudioTracks().some((t) => t.readyState === 'live')) return mic;
@@ -455,11 +649,8 @@ function closeMic() {
   recording = false;
   clearInterval(clock);
   releaseWake();
-  try {
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
-  } catch {
-    // already stopped
-  }
+  live.close();
+  for (const p of running) endPiece(p);
   mic?.getTracks().forEach((t) => t.stop());
   mic = null;
 }
@@ -496,46 +687,63 @@ function releaseWake() {
   wakeLock = null;
 }
 
-/** Starts one piece: a fresh recorder on the open microphone. */
-function startPiece() {
-  if (!mic || !recordType) return;
+/** Starts one piece: a fresh recorder on the open microphone, so that each
+ * piece is a whole recording of its own.
+ * @param {null|'sentence'|'pause'|'time'} how the cut before it was made */
+function startPiece(how) {
+  if (!mic || !recordType || !state) return;
   const r = new MediaRecorder(mic, { mimeType: recordType });
   diag.codec = r.mimeType || recordType;
   diag.kbps = Math.round((r.audioBitsPerSecond || 0) / 1000);
-  const chunks = [];
-  const at = Date.now();
-  r.ondataavailable = (e) => e.data && e.data.size && chunks.push(e.data);
-  r.onstop = () => {
-    const ms = Date.now() - at;
-    if (ms >= MIN_PIECE_MS && chunks.length) {
-      queuePiece(new Blob(chunks, { type: recordType }), ms / 1000);
-    }
+  const p = { session: state.session, seq: state.seq++, mime: recordType, at: Date.now(), recorder: r, slices: /** @type {Blob[]} */ ([]), ended: Promise.resolve() };
+  p.ended = new Promise((ok) => {
+    r.onstop = () => {
+      running.delete(p);
+      const ms = Date.now() - p.at;
+      if (ms >= MIN_PIECE_MS && p.slices.length && state) {
+        queue.add({ session: p.session, seq: p.seq, mime: p.mime, seconds: ms / 1000, blob: new Blob(p.slices, { type: recordType ?? '' }) });
+      } else {
+        transcript.final(p.seq, null); // nothing was said in it
+        forgetPiece(p);
+      }
+      ok(undefined);
+    };
+  });
+  r.ondataavailable = (e) => {
+    if (!e.data?.size) return;
+    p.slices.push(e.data);
+    saveSlice(p, p.slices.length, e.data); // on the phone while it is spoken
   };
-  // A slice every few seconds: if the page is frozen and comes back, the
-  // recorder still holds everything up to then.
-  r.start(4000);
-  recorder = r;
-  pieceAt = at;
-  quietSince = 0;
+  r.start(SLICE_MS);
+  running.add(p);
+  piece = p;
+  transcript.open(p.seq, how);
+  liveMap.open(p.seq);
+  keep();
 }
 
-/** Ends the current piece and, while still recording, starts the next. */
-function cutPiece() {
-  const r = recorder;
-  if (!r || r.state === 'inactive') return Promise.resolve();
-  const ended = new Promise((ok) => r.addEventListener('stop', () => ok(undefined), { once: true }));
+function endPiece(p) {
   try {
-    r.stop();
+    if (p.recorder.state !== 'inactive') p.recorder.stop();
   } catch {
-    return Promise.resolve();
+    // it ended by itself
   }
-  if (recording) startPiece();
-  return ended;
+}
+
+/** Ends the current piece where [how] says, and goes on in the next. */
+function cutPiece(how) {
+  const old = piece;
+  if (!old || !recording) return;
+  if (live.cut()) liveMap.close(old.seq);
+  startPiece(how);
+  // Cut by the clock, maybe inside a word: both pieces hold the moment.
+  if (how === 'time') setTimeout(() => endPiece(old), OVERLAP_MS);
+  else endPiece(old);
 }
 
 /** The recorder's clock: the meter, the running time, the cuts. */
 function tick() {
-  if (!recording) return;
+  if (!recording || !state || !piece) return;
   const now = Date.now();
   let level = 0;
   if (analyser) {
@@ -544,10 +752,24 @@ function tick() {
     level = levelOf(bytes);
   }
   $('meter-bar').style.transform = `scaleX(${level.toFixed(3)})`;
-  if (level < QUIET_LEVEL) quietSince = quietSince || now;
-  else quietSince = 0;
-  const quietMs = quietSince ? now - quietSince : 0;
-  if (shouldCut(now - pieceAt, analyser ? quietMs : 0, state?.segment ?? 25)) cutPiece();
+  $('talk-clock').textContent = formatLeft(Math.floor((now - startedAt) / 1000) * 1000);
+  if (now - startedAt >= state.recordMinutes * 60000) {
+    stopRecording();
+    notice(MSG.longest(state.recordMinutes));
+    return;
+  }
+  const quietMs = pauses.push(level, now);
+  const pieceMs = now - piece.at;
+  const tail = transcript.tail();
+  const how = cutReason({
+    pieceMs,
+    quietMs: analyser ? quietMs : 0,
+    // A live line that shows nothing is no live line.
+    live: live.on && (tail !== '' || pieceMs < 8000),
+    sentenceEnd: endsSentence(tail),
+    segmentSeconds: state.segment,
+  });
+  if (how) cutPiece(how);
   showState();
 }
 
@@ -555,7 +777,8 @@ function showRecording(on) {
   const talk = $('talk');
   talk.classList.toggle('rec', on);
   talk.setAttribute('aria-pressed', String(on));
-  $('talk-label').textContent = on ? (mode === 'hold' ? 'Recording… let go to stop' : 'Recording… tap to stop') : 'Tap to talk';
+  $('talk-label').textContent = on ? 'Stop' : 'Tap to talk';
+  $('talk-clock').hidden = !on;
   if (!on) $('meter-bar').style.transform = 'scaleX(0)';
   showState();
 }
@@ -563,8 +786,11 @@ function showRecording(on) {
 async function startRecording() {
   // The button answers at once, before the microphone is even open.
   recording = true;
+  firstWords = false;
   startedAt = Date.now();
+  $('talk-clock').textContent = '0:00';
   showRecording(true);
+  startLive();
   sayError('');
   notice('');
   holdWake();
@@ -579,7 +805,12 @@ async function startRecording() {
     return;
   }
   if (!recording) return; // let go while the permission box was up
-  startPiece();
+  const goingOn = locked; // the words before are still being checked
+  lockBox();
+  pauses.reset();
+  startedAt = Date.now(); // the permission box is not talking time
+  live.listen(mic?.getAudioTracks()[0] ?? null);
+  startPiece(goingOn ? 'pause' : null);
   clearInterval(clock);
   clock = setInterval(tick, TICK_MS);
   if (!diag.events.some((e) => e.what === 'recording started')) event('recording started', { codec: diag.codec, kbps: diag.kbps });
@@ -592,14 +823,24 @@ function stopRecording() {
   clearInterval(clock);
   releaseWake();
   showRecording(false);
-  stopping = cutPiece().finally(() => {
+  if (piece && live.cut()) liveMap.close(piece.seq);
+  live.listen(null);
+  const ending = [...running];
+  ending.forEach(endPiece);
+  stopping = Promise.all(ending.map((p) => p.ended)).then(() => {
+    // Checked in a second or two; without a connection the person gets the
+    // box back anyway, with the live words in it.
+    clearTimeout(handBack);
+    handBack = setTimeout(() => !sending && unlockBox(true), HAND_BACK_MS);
+    unlockBox();
+  }).finally(() => {
     stopping = null;
   });
   return stopping;
 }
 
-function talkDown(event) {
-  event.preventDefault();
+function talkDown(pressed) {
+  pressed.preventDefault();
   if (!state || sending || $('talk').disabled) return;
   if (recording && mode === 'tap') {
     stopRecording();
@@ -644,7 +885,7 @@ const queue = createPieceQueue({
     return call({
       action: 'transcribe', session: p.session, seq: p.seq,
       audio: toBase64(bytes), mime: p.mime, seconds: p.seconds,
-      context: contextTail($('say-input').value),
+      context: contextTail(locked ? transcript.before(p.seq) : $('say-input').value),
     });
   },
   save: (p) => savePiece(p),
@@ -653,9 +894,21 @@ const queue = createPieceQueue({
   now: () => Date.now(),
   onSent(p, body) {
     setEndsIn(body?.ends_in);
-    if (typeof body?.text === 'string' && body.text.trim()) {
-      const box = $('say-input');
-      box.value = joinText(box.value, body.text);
+    const text = typeof body?.text === 'string' ? body.text : null;
+    if (locked && transcript.final(p.seq, text)) {
+      render();
+      if (text) wordsShown(false);
+      unlockBox();
+    } else if (text?.trim() && !handedBack.has(p.seq)) {
+      // The box was the person's again, or the page was reloaded. While a new
+      // recording runs the box is drawn from the transcript, so they go there.
+      if (locked) {
+        transcript.earlier(text);
+        render();
+      } else {
+        $('say-input').value = joinText($('say-input').value, text);
+      }
+      inBox.add(p.seq);
       viaVoice = true;
     }
     if (body?.notice === 'allowance') return dictationOver();
@@ -671,7 +924,9 @@ const queue = createPieceQueue({
       kind: r.kind, status: r.status ?? 0, reason: failReason(r.kind, r.status ?? 0), tries,
     });
   },
-  onRefused(_p, kind) {
+  onRefused(p, kind) {
+    transcript.final(p.seq, null);
+    unlockBox();
     sayError(kind === 'store_full' ? MSG.storeFull : MSG.pieceRefused);
   },
   onEnded(kind) {
@@ -683,17 +938,11 @@ const queue = createPieceQueue({
   },
 });
 
-function queuePiece(blob, seconds) {
-  if (!state) return;
-  const p = { session: state.session, seq: state.seq++, blob, seconds, mime: recordType ?? '' };
-  keep();
-  queue.add(p); // kept on the phone before any send
-}
-
 /** Waits until every piece is sent (Send needs the whole text). */
 async function drainPieces() {
   showState();
   await queue.drain();
+  unlockBox(true);
 }
 
 // ---------------- start ----------------
@@ -706,7 +955,10 @@ function enterChat(opened) {
     includeLogs: opened.include_logs === true,
     who: opened.include_identity === true,
     whoLocked: opened.include_identity !== true,
-    segment: opened.segment_seconds || 25,
+    segment: opened.segment_seconds || 30,
+    recordMinutes: opened.record_minutes || 15,
+    live: opened.live === true,
+    sent: false,
     seq: 0,
   };
   keep();
@@ -720,6 +972,8 @@ function enterChat(opened) {
   if (!recordType || !navigator.mediaDevices?.getUserMedia) {
     $('talk').hidden = true;
     $('talk-help').hidden = true;
+  } else {
+    startLive(); // connected before the first tap; waiting costs nothing
   }
   show('s-chat');
 }
@@ -735,6 +989,22 @@ async function resumePieces() {
     }
     state.seq = Math.max(state.seq, k.seq + 1);
     queue.add({ session: k.session, seq: k.seq, blob: k.blob, seconds: k.seconds, mime: k.mime });
+  }
+  // A piece the page was closed on: its slices make a recording again.
+  const cut = new Map();
+  for (const x of (await allSlices()) ?? []) {
+    if (x.session !== state.session) forgetPiece(x);
+    else cut.set(x.seq, [...(cut.get(x.seq) ?? []), x]);
+  }
+  for (const [seq, slices] of [...cut].sort((a, b) => a[0] - b[0])) {
+    state.seq = Math.max(state.seq, seq + 1);
+    slices.sort((a, b) => (a.key < b.key ? -1 : 1));
+    const seconds = Math.max(1, slices.at(-1).ms / 1000);
+    event('speech found again after the page closed', { piece: seq, s: +seconds.toFixed(1), kb: 0 });
+    queue.add({
+      session: state.session, seq, mime: slices[0].mime, seconds,
+      blob: new Blob(slices.map((x) => x.blob), { type: slices[0].mime }),
+    });
   }
 }
 
@@ -760,7 +1030,7 @@ async function main() {
       pageTrouble.screen_off++;
       event('page went to the background while recording');
       keep();
-      cutPiece();
+      cutPiece('time');
     } else if (document.visibilityState === 'visible') {
       if (recording) {
         holdWake();
@@ -770,10 +1040,15 @@ async function main() {
     }
   });
   window.addEventListener('pagehide', () => {
-    // The piece being recorded is ended so it lands in the phone's store;
-    // it goes with the next visit if this one does not get it out.
-    if (recording) cutPiece();
+    // The last seconds onto the phone too; a reload finds them again.
+    try {
+      for (const p of running) p.recorder.requestData();
+    } catch {
+      // ended meanwhile
+    }
+    keep();
   });
+  $('say-input').addEventListener('input', keep);
 
   // A reload in the same tab goes on with the same session.
   const kept = sessionStorage.getItem(KEEP);
@@ -786,14 +1061,20 @@ async function main() {
         pageTrouble.mic_stopped = t.mic_stopped ?? 0;
         queue.stats.retried = t.retried ?? 0;
         queue.stats.longest_wait_s = t.longest_wait_s ?? 0;
-        delete k.trouble;
-        state = { segment: 25, seq: 1000, who: false, whoLocked: true, includeLogs: false, ...k };
+        for (const seq of k.inBox ?? []) inBox.add(seq);
+        viaVoice = k.viaVoice === true;
+        $('say-input').value = k.text ?? '';
+        for (const extra of ['trouble', 'inBox', 'viaVoice', 'text']) delete k[extra];
+        state = { segment: 30, recordMinutes: 15, live: false, sent: false, seq: 1000, who: false, whoLocked: true, includeLogs: false, ...k };
+        setSending(false, sendLabel());
         history.replaceState(null, '', location.pathname);
         showSwitches();
         startTimer();
         $('chat-for').textContent = tvLine(k.tv);
-        addLine('Go on: what else?', 'bot');
+        addLine(k.sent ? 'What you sent is with Edin. You can add more here, or close the page.' : 'Go on where you were.', 'bot');
+        $('done-go').hidden = !k.sent;
         show('s-chat');
+        startLive();
         return resumePieces();
       }
     } catch {

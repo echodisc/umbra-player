@@ -72,22 +72,250 @@ export function pressKind(heldMs) {
 
 /** Below this level (0..1, the meter's) the room counts as quiet. */
 export const QUIET_LEVEL = 0.04;
-/** A piece is cut at the first real pause after this long… (22 Dec: at
- * 5 s and 0.3 s, sentences were cut where people breathe) */
-export const CUT_AFTER_MS = 12000;
-/** …that lasted this long (a pause between sentences, not words). */
-export const QUIET_FOR_MS = 800;
 
 /**
- * Whether to end the current piece now and start the next: at a pause
- * once the piece is long enough, and always a second before the server's
- * limit. Each piece is a whole file of its own (the recorder is stopped
- * and started again), so the server can write each one out on its own.
- * @param {number} pieceMs @param {number} quietMs @param {number} segmentSeconds
+ * Tells a pause in the talk from the talk, in a quiet room and in one with
+ * a TV on: the line between them moves with the room (a fixed level never
+ * saw a pause over a steady sound). push() takes a level and gives how
+ * long it has been quiet, in ms.
  */
-export function shouldCut(pieceMs, quietMs, segmentSeconds) {
-  if (pieceMs >= segmentSeconds * 1000 - 1000) return true;
-  return pieceMs >= CUT_AFTER_MS && quietMs >= QUIET_FOR_MS;
+export function createPauseMeter({ windowMs = 8000 } = {}) {
+  /** @type {Array<{at: number, level: number}>} */
+  let seen = [];
+  let quietSince = 0;
+  return {
+    /** @param {number} level @param {number} now @returns {number} */
+    push(level, now) {
+      seen.push({ at: now, level });
+      while (seen.length && seen[0].at < now - windowMs) seen.shift();
+      const sorted = seen.map((x) => x.level).sort((x, y) => x - y);
+      const floor = sorted[Math.floor(sorted.length * 0.1)];
+      const loud = sorted[Math.floor(sorted.length * 0.9)];
+      const line = loud - floor > 0.08 ? Math.max(QUIET_LEVEL, floor + (loud - floor) * 0.2) : QUIET_LEVEL;
+      if (level < line) quietSince = quietSince || now;
+      else quietSince = 0;
+      return quietSince ? now - quietSince : 0;
+    },
+    reset() {
+      seen = [];
+      quietSince = 0;
+    },
+  };
+}
+
+/** Without live text the pieces are the only text, so they are shorter. */
+export const PIECE_SECONDS_ALONE = 12;
+/** How long the old piece runs on into the new one when time forces a cut:
+ * no word is lost, and joinPieces takes the doubled words out. */
+export const OVERLAP_MS = 1500;
+
+/**
+ * Whether to end the current piece of speech, and how. A pause never ends
+ * the recording (only the person does); it is only where a piece may end.
+ *   'sentence'  the live text shows a finished sentence, and a short quiet
+ *   'pause'     several seconds of silence (23 Dec: "way longer silence")
+ *   'time'      the piece is long enough: cut with an overlap
+ * With no live text to read, a clear pause has to do.
+ * @param {{pieceMs: number, quietMs: number, live: boolean,
+ *   sentenceEnd: boolean, segmentSeconds: number}} s
+ * @returns {null|'sentence'|'pause'|'time'}
+ */
+export function cutReason(s) {
+  const target = (s.live ? s.segmentSeconds : Math.min(PIECE_SECONDS_ALONE, s.segmentSeconds)) * 1000;
+  if (s.pieceMs >= target * 1.5) return 'time';
+  if (s.live) {
+    if (s.pieceMs >= target * 0.6 && s.sentenceEnd && s.quietMs >= 500) return 'sentence';
+    return s.pieceMs >= target * 0.6 && s.quietMs >= 4000 ? 'pause' : null;
+  }
+  return s.pieceMs >= target * 0.6 && s.quietMs >= 1200 ? 'pause' : null;
+}
+
+/** Whether a text ends a sentence. @param {string} text */
+export function endsSentence(text) {
+  return /[.!?]["”'’)]?\s*$/.test(text ?? '') && !/(\.\.\.|…)\s*$/.test(text ?? '');
+}
+
+const bare = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** Words that start with a capital only because a piece started there. */
+const SMALL_WORDS = new Set(('og så men fordi når hvis det den de der at i på til fra for med om som ' +
+  'jeg vi du man er var har kan skal vil ikke også bare lige altså hver især ' +
+  'and so but because when if it the they there that to from on in at with for as we you ' +
+  'is was has can will not also just then or').split(' '));
+
+/**
+ * Joins two pieces of written-out speech so sentences read whole.
+ * @param {string} before @param {string} after
+ * @param {null|'sentence'|'pause'|'time'|'middle'} how  how the cut between
+ *   them was made; 'middle': a pause, with the live text saying that the
+ *   sentence was not finished
+ */
+export function joinPieces(before, after, how) {
+  const a = (before ?? '').trimEnd();
+  const b = (after ?? '').trim();
+  if (!a) return b;
+  if (!b) return a;
+  if (how === 'time') {
+    // The overlap was written out in both: find where the new piece picks
+    // up in the old one's last words, and go on from there.
+    const left = a.split(/\s+/);
+    const right = b.split(/\s+/);
+    const from = Math.max(0, left.length - 14);
+    let best = null;
+    for (let i = from; i < left.length; i++) {
+      for (let j = 0; j < Math.min(4, right.length); j++) {
+        let n = 0;
+        while (i + n < left.length && j + n < right.length && bare(left[i + n]) && bare(left[i + n]) === bare(right[j + n])) n++;
+        const tail = left.length - (i + n); // words the old piece has after the match
+        const enough = n >= 2 || (n === 1 && bare(left[i]).length >= 4 && tail === 0);
+        if (enough && tail <= 2 && (!best || n > best.n)) best = { i, j, n };
+      }
+    }
+    if (best) {
+      const kept = left.slice(0, best.i).join(' ');
+      let rest = right.slice(best.j).join(' ');
+      // The first doubled word keeps the old piece's spelling: the new one
+      // may have a capital only because it started there.
+      const first = right[best.j];
+      if (bare(first) === bare(left[best.i])) rest = left[best.i].replace(/[.…!?]+$/, best.n === 1 ? '' : '$&') + rest.slice(first.length);
+      return kept ? `${kept} ${rest}` : rest;
+    }
+  }
+  if (how === 'time' || how === 'middle') {
+    const word = /^\S+/.exec(b)?.[0] ?? '';
+    const small = SMALL_WORDS.has(bare(word)) && word !== 'I';
+    return `${a.replace(/(\.\.\.|…|\.)$/, '')} ${small ? b[0].toLowerCase() + b.slice(1) : b}`;
+  }
+  return `${a} ${b}`;
+}
+
+/**
+ * The text of one recording while it grows (Edin, 23 Dec: text that
+ * corrects itself): each piece shows its live words until the same speech,
+ * written out a second time with its context, takes their place.
+ */
+export function createTranscript() {
+  let base = '';
+  /** @type {Array<{seq: number, how: any, live: string, final: string|null, closed: boolean}>} */
+  let parts = [];
+  const find = (seq) => parts.find((p) => p.seq === seq);
+  return {
+    /** A new recording after the text already in the box. @param {string} text */
+    begin(text) {
+      base = (text ?? '').trimEnd();
+      parts = [];
+    },
+    /** A new piece starts; [how] the cut before it was made. */
+    open(seq, how = null) {
+      const last = parts.at(-1);
+      const middle = how === 'pause' && last && last.live && !endsSentence(last.live);
+      parts.push({ seq, how: last ? (middle ? 'middle' : how) : null, live: '', final: null, closed: false });
+    },
+    live(seq, text) {
+      const p = find(seq);
+      if (p) p.live = (text ?? '').replace(/\s+/g, ' ').trim();
+    },
+    /** The second pass; null when it could not be written out (the live
+     * words then stay). */
+    final(seq, text) {
+      const p = find(seq);
+      if (!p) return false;
+      p.closed = true;
+      if (text !== null && text !== undefined) p.final = text.trim();
+      return true;
+    },
+    /** Words of a recording before this one (the page was reloaded, or the
+     * box was handed back without them): in front of what is spoken now. */
+    earlier(text) {
+      base = joinText(base, text);
+    },
+    /** The live words of the piece being spoken now. */
+    tail: () => parts.at(-1)?.live ?? '',
+    waiting: () => parts.filter((p) => !p.closed).length,
+    /** The pieces whose words are in the text. */
+    seqs: () => parts.filter((p) => p.final !== null || p.live).map((p) => p.seq),
+    /** The pieces still without their checked text. */
+    open_: () => parts.filter((p) => !p.closed).map((p) => p.seq),
+    /** Only checked words, for the page's own safekeeping. */
+    settled: () => ({
+      text: joinText(base, parts.reduce((all, p) => joinPieces(all, p.final ?? '', p.how), '')),
+      seqs: parts.filter((p) => p.final !== null).map((p) => p.seq),
+    }),
+    /** What was said before this piece, for the transcriber. */
+    before(seq) {
+      return joinText(base, parts.filter((p) => p.seq < seq).reduce((all, p) => joinPieces(all, p.final ?? p.live, p.how), ''));
+    },
+    /** Whether this piece's words are on screen in any form. */
+    shows: (seq) => Boolean(find(seq)?.live || find(seq)?.final),
+    text() {
+      let spoken = '';
+      parts.forEach((p) => {
+        spoken = joinPieces(spoken, p.final ?? p.live, p.final !== null || p.how !== 'time' ? p.how : null);
+      });
+      return joinText(base, spoken);
+    },
+  };
+}
+
+/**
+ * Sorts OpenAI's live events into the pieces: each of its "items" is one
+ * piece, because the page closes both at the same moment.
+ * @param {(seq: number, text: string) => void} show
+ */
+export function createLiveMap(show) {
+  /** @type {Map<string, {seq: number, text: string}>} */
+  const items = new Map();
+  /** @type {number[]} */
+  let closing = [];
+  let current = -1;
+  const refresh = (seq) => show(seq, [...items.values()].filter((x) => x.seq === seq).map((x) => x.text).join(' '));
+  const item = (id) => {
+    let x = items.get(id);
+    if (!x) items.set(id, (x = { seq: closing[0] ?? current, text: '' }));
+    return x;
+  };
+  return {
+    /** The piece being spoken. */
+    open(seq) {
+      current = seq;
+    },
+    /** The page asked OpenAI to close this piece's item. */
+    close(seq) {
+      closing.push(seq);
+    },
+    /** A new connection: what the old one still owed never comes. */
+    reset() {
+      closing = [];
+    },
+    /** @param {any} e @returns {boolean} whether it held words */
+    event(e) {
+      const type = String(e?.type ?? '');
+      if (type.endsWith('input_audio_transcription.delta')) {
+        const x = item(e.item_id);
+        x.text += e.delta ?? '';
+        refresh(x.seq);
+        return Boolean(String(e.delta ?? '').trim());
+      }
+      if (type.endsWith('input_audio_transcription.completed')) {
+        const x = item(e.item_id);
+        if (e.transcript?.trim()) x.text = e.transcript;
+        refresh(x.seq);
+        return Boolean(e.transcript?.trim());
+      }
+      if (type === 'input_audio_buffer.committed') {
+        const seq = closing.shift();
+        if (seq === undefined) return false;
+        const x = item(e.item_id);
+        const was = x.seq;
+        x.seq = seq;
+        if (was !== seq) refresh(was);
+        refresh(seq);
+      } else if (type === 'error' && /commit/i.test(`${e.error?.code} ${e.error?.message}`)) {
+        closing.shift(); // nothing was heard in that piece
+      }
+      return false;
+    },
+  };
 }
 
 /** Level 0..1 from an analyser's time-domain bytes (128 is silence). @param {Uint8Array} bytes */
@@ -124,7 +352,8 @@ export function contextTail(text, max = 200) {
  * The one line under the text box that says what is going on (Edin, 22
  * Dec: no error pop-ups while recording).
  * @param {{recording: boolean, waiting: number, failing: boolean,
- *   writing: boolean, seconds?: number, reason?: string}} s
+ *   writing: boolean, seconds?: number, reason?: string, live?: boolean,
+ *   left?: number}} s
  */
 export function stateLine(s) {
   const clock = typeof s.seconds === 'number' ? ` ${formatLeft(s.seconds * 1000)}` : '';
@@ -132,9 +361,10 @@ export function stateLine(s) {
   if (s.recording && s.failing) {
     return `Still recording${clock}.${why} Trying again (${s.waiting} waiting).`;
   }
-  if (s.recording) return `Listening…${clock}`;
+  if (s.recording && s.left !== undefined && s.left <= 60) return `Listening. ${Math.max(0, Math.ceil(s.left))} s left in this recording; you can start another.`;
+  if (s.recording) return s.live === false ? 'Listening. The text comes a little at a time.' : 'Listening. Pauses are fine.';
   if (s.failing) return `Saved on this phone.${why} Trying again (${s.waiting} waiting).`;
-  if (s.waiting > 0 || s.writing) return 'Writing out what you said…';
+  if (s.waiting > 0 || s.writing) return 'Checking the text…';
   return '';
 }
 
@@ -185,7 +415,7 @@ export function browserLabel(ua) {
 /** What the page says when a piece was kept as audio. */
 export const KEPT_LINE = {
   allowance:
-    "Speech-to-text is used up for this month. Everything you said so far is saved in the box; please type the rest.",
+    "Speech-to-text is used up for this month. Everything you said so far is in the box; please type the rest.",
   ai_unavailable:
     "The assistant isn't available right now, but keep talking: your recording is kept and goes to Edin as it is.",
 };

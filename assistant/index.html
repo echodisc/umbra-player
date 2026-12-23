@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ttkjuoktaedevnapduds.supabase.co; img-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://ttkjuoktaedevnapduds.supabase.co https://api.openai.com; img-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="dark">
@@ -39,12 +39,14 @@
       <p class="error" id="say-error" role="alert" hidden></p>
       <button type="button" class="talk" id="talk" aria-describedby="talk-help" aria-pressed="false">
         <span class="meter" aria-hidden="true"><span id="meter-bar"></span></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>
+        <svg class="mic" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>
+        <svg class="square" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
         <span id="talk-label">Tap to talk</span>
+        <span class="clock" id="talk-clock" hidden>0:00</span>
       </button>
-      <p class="quiet" id="talk-help">Tap to start and tap again to stop, or hold while you talk. Danish or English. You can put the phone down while it records.</p>
+      <p class="quiet" id="talk-help">Tap to start and tap again to stop, or hold while you talk. Take your time: pauses are fine, and you can talk for up to 15 minutes. Danish or English.</p>
       <button type="submit" class="send" id="say-go">Send</button>
-      <button type="button" class="link" id="done-go" hidden>That's all, send it now</button>
+      <button type="button" class="link" id="done-go" hidden>I'm done</button>
       <fieldset class="share">
         <legend>Sent with your feedback</legend>
         <label class="tick"><input type="checkbox" id="who-tick"> <span>Include who I am <small id="who-note">(your Umbra account, so Edin can ask you about it)</small></span></label>
@@ -57,7 +59,7 @@
     <div class="ring ok" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div>
     <h1>Sent, thank you</h1>
     <ul class="summary" id="done-summary"></ul>
-    <p class="quiet">It went to the developer. You can close this page.</p>
+    <p class="quiet">It is with Edin. You can close this page.</p>
   </section>
 
   <section id="s-stop" hidden>
