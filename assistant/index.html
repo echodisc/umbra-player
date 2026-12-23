@@ -26,32 +26,30 @@
     <p class="status" role="status">Connecting to your TV…</p>
   </section>
 
-  <!-- the conversation with the assistant -->
+  <!-- the conversation with the assistant: talk (tap or hold), see the
+       text, one big Send (Edin, 22 Dec) -->
   <section id="s-chat" hidden>
     <p class="for" id="chat-for"></p>
     <p class="notice" id="notice" role="status" hidden></p>
     <ol class="log" id="chat-log" aria-live="polite"></ol>
     <form id="f-say" method="post" novalidate>
       <label class="sr" for="say-input">Your message</label>
-      <textarea id="say-input" rows="3" autocomplete="off" autocapitalize="sentences" placeholder="Talk or type here"></textarea>
-      <p class="hint" id="say-hint" hidden>Check the text and fix it if needed, then press Send.</p>
+      <textarea id="say-input" rows="4" autocomplete="off" autocapitalize="sentences" placeholder="Tap the microphone and talk, or type here"></textarea>
+      <p class="state" id="state" role="status" aria-live="polite"></p>
       <p class="error" id="say-error" role="alert" hidden></p>
-      <div class="row">
-        <button type="button" class="talk" id="talk" aria-describedby="talk-help" aria-pressed="false">
-          <span class="meter" aria-hidden="true"><span id="meter-bar"></span></span>
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>
-          <span id="talk-label">Talk</span>
-          <span class="clock" id="talk-clock" hidden>0:00</span>
-        </button>
-        <button type="submit" class="plain" id="say-go">Send</button>
-      </div>
-      <p class="quiet" id="talk-help">Hold to talk, or tap to start and tap again to stop. Danish or English.</p>
+      <button type="button" class="talk" id="talk" aria-describedby="talk-help" aria-pressed="false">
+        <span class="meter" aria-hidden="true"><span id="meter-bar"></span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"/><path d="M19 11a7 7 0 0 1-14 0M12 18v3"/></svg>
+        <span id="talk-label">Tap to talk</span>
+      </button>
+      <p class="quiet" id="talk-help">Tap to start and tap again to stop, or hold while you talk. Danish or English. You can put the phone down while it records.</p>
+      <button type="submit" class="send" id="say-go">Send</button>
+      <button type="button" class="link" id="done-go" hidden>That's all, send it now</button>
       <fieldset class="share">
         <legend>Sent with your feedback</legend>
         <label class="tick"><input type="checkbox" id="who-tick"> <span>Include who I am <small id="who-note">(your Umbra account, so Edin can ask you about it)</small></span></label>
         <label class="tick"><input type="checkbox" id="logs-tick"> <span>Include the TV's recent log <small>(helps find the cause; passwords and addresses are removed)</small></span></label>
       </fieldset>
-      <button type="button" class="link" id="done-go">I'm done, send it</button>
     </form>
   </section>
 

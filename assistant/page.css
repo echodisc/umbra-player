@@ -104,3 +104,12 @@ button { font: inherit; cursor: pointer; }
 .share { margin: 14px 0 0; padding: 4px 12px 8px; border: 1px solid var(--line); border-radius: 14px; }
 .share legend { padding: 0 6px; color: var(--muted); font-size: 14px; }
 .share small { display: block; color: var(--muted); font-size: 14px; }
+
+/* 22 Dec: one big microphone, one big Send, one state line. */
+.state { margin-top: 8px; min-height: 22px; color: var(--ink-soft); font-size: 15px; }
+#f-say .talk { width: 100%; min-height: 72px; margin-top: 10px; font-size: 18px; }
+.send {
+  display: block; width: 100%; min-height: 60px; margin-top: 12px; border: 0; border-radius: 16px;
+  background: var(--accent); color: #fff; font-size: 19px; font-weight: 700;
+}
+.send:disabled { opacity: 0.6; }
