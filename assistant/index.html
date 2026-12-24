@@ -30,11 +30,11 @@
        text, one big Send (Edin, 22 Dec) -->
   <section id="s-chat" hidden>
     <p class="for" id="chat-for"></p>
-    <p class="notice" id="notice" role="status" hidden></p>
     <ol class="log" id="chat-log" aria-live="polite"></ol>
     <form id="f-say" method="post" novalidate>
       <label class="sr" for="say-input">Your message</label>
       <textarea id="say-input" rows="4" autocomplete="off" autocapitalize="sentences" placeholder="Tap the microphone and talk, or type here"></textarea>
+      <p class="notice" id="notice" role="status" hidden></p>
       <p class="state" id="state" role="status" aria-live="polite"></p>
       <p class="error" id="say-error" role="alert" hidden></p>
       <button type="button" class="talk" id="talk" aria-describedby="talk-help" aria-pressed="false">
@@ -44,8 +44,9 @@
         <span id="talk-label">Tap to talk</span>
         <span class="clock" id="talk-clock" hidden>0:00</span>
       </button>
-      <p class="quiet" id="talk-help">Tap to start and tap again to stop, or hold while you talk. Take your time: pauses are fine, and you can talk for up to 15 minutes. Danish or English.</p>
+      <p class="quiet" id="talk-help">Tap to start and tap again to stop, or hold while you talk. Take your time: pauses are fine, and you can talk for up to 15 minutes. Tap again after a stop or a phone call: new words are added to the text. Danish or English.</p>
       <button type="submit" class="send" id="say-go">Send</button>
+      <p class="quiet" id="send-help">Send puts it with Edin at once. Only then does the assistant answer, sometimes with a question. You need not reply.</p>
       <button type="button" class="link" id="done-go" hidden>I'm done</button>
       <fieldset class="share">
         <legend>Sent with your feedback</legend>

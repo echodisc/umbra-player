@@ -196,7 +196,7 @@ export function joinPieces(before, after, how) {
  */
 export function createTranscript() {
   let base = '';
-  /** @type {Array<{seq: number, how: any, live: string, final: string|null, closed: boolean}>} */
+  /** @type {Array<{seq: number, how: any, live: string, final: string|null, closed: boolean, broken: boolean}>} */
   let parts = [];
   const find = (seq) => parts.find((p) => p.seq === seq);
   return {
@@ -209,7 +209,13 @@ export function createTranscript() {
     open(seq, how = null) {
       const last = parts.at(-1);
       const middle = how === 'pause' && last && last.live && !endsSentence(last.live);
-      parts.push({ seq, how: last ? (middle ? 'middle' : how) : null, live: '', final: null, closed: false });
+      parts.push({ seq, how: last ? (middle ? 'middle' : how) : null, live: '', final: null, closed: false, broken: false });
+    },
+    /** The microphone went away in this piece (a phone call): its recording
+     * may miss the last second, which the live words can still have. */
+    interrupted(seq) {
+      const p = find(seq);
+      if (p) p.broken = true;
     },
     live(seq, text) {
       const p = find(seq);
@@ -221,7 +227,10 @@ export function createTranscript() {
       const p = find(seq);
       if (!p) return false;
       p.closed = true;
-      if (text !== null && text !== undefined) p.final = text.trim();
+      if (text === null || text === undefined) return true;
+      if (!p.broken) p.final = text.trim();
+      // Cut off by a call: it never takes away words already on screen.
+      else if (text.trim()) p.final = keepTail(text, p.live);
       return true;
     },
     /** Words of a recording before this one (the page was reloaded, or the
@@ -229,6 +238,8 @@ export function createTranscript() {
     earlier(text) {
       base = joinText(base, text);
     },
+    /** The live words of one piece; undefined when it is not in this text. */
+    liveOf: (seq) => find(seq)?.live,
     /** The live words of the piece being spoken now. */
     tail: () => parts.at(-1)?.live ?? '',
     waiting: () => parts.filter((p) => !p.closed).length,
@@ -318,6 +329,97 @@ export function createLiveMap(show) {
   };
 }
 
+const plainWord = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * The checked text of a recording that was cut off, with the words the live
+ * line still heard after its end. Only when the checked text's last words
+ * are found in the live ones; else the checked text as it is.
+ * @param {string} checked @param {string} live
+ */
+export function keepTail(checked, live) {
+  const a = (checked ?? '').trim().split(/\s+/).filter(Boolean);
+  const b = (live ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!a.length || b.length < 2) return a.join(' ');
+  const plain = b.map(plainWord);
+  for (const k of [3, 2, 1]) {
+    if (a.length < k) continue;
+    const end = a.slice(-k).map(plainWord);
+    for (let i = b.length - k; i >= 0; i--) {
+      if (!end.every((w, j) => w && w === plain[i + j])) continue;
+      const rest = b.slice(i + k);
+      if (rest.length === 0 || rest.length > 12) return a.join(' ');
+      return `${a.join(' ').replace(/[.,;:!?…]+$/, '')} ${rest.join(' ')}`;
+    }
+  }
+  return a.join(' ');
+}
+
+/** Less than this holds no speech, whatever the format. */
+export const MIN_SOUND_BYTES = 200;
+
+/**
+ * Whether a recording holds any sound at all. When a phone call takes the
+ * microphone, an iPhone's recorder still "records" and hands over 5 bytes
+ * (Edin's try, 23 Dec): no start of a file, nothing in it.
+ * @param {Uint8Array} head its first bytes @param {number} size @param {string} mime
+ */
+export function hasSound(head, size, mime) {
+  if (size < MIN_SOUND_BYTES) return false;
+  const at = (i, ...bytes) => bytes.every((b, j) => head[i + j] === b);
+  const m = String(mime).toLowerCase();
+  if (m.includes('webm')) return at(0, 0x1a, 0x45, 0xdf, 0xa3);
+  if (m.includes('ogg')) return at(0, 0x4f, 0x67, 0x67, 0x53);
+  if (m.includes('mp4')) return at(4, 0x66, 0x74, 0x79, 0x70);
+  return true;
+}
+
+export const MUTED_MS = 1500; // a mute shorter than this passes by itself
+export const NO_DATA_MS = 6000; // the recorder hands over sound every second, or
+// as seldom as this browser has been seen to do: three times that is too long
+export const SILENT_MS = 10000; // not one sound wave: no room is that quiet
+
+/**
+ * Watches whether sound still comes from the microphone. A phone call mutes
+ * the line WITHOUT ending it on an iPhone, and on some phones without a word:
+ *   'muted'   the phone muted the line: stop, say so
+ *   'no_data' the recorder stopped handing over sound: stop, say so
+ *   'silent'  only perfect silence for 10 s: a hint, nothing is stopped
+ *   null      all well
+ */
+export function createSoundWatch() {
+  let mutedAt = 0;
+  let dataAt = 0;
+  let silentAt = 0;
+  let longest = 0; // between two handfuls of sound, on this browser; 0 = none yet
+  return {
+    /** A recording starts. @param {number} now */
+    start(now) {
+      mutedAt = 0;
+      silentAt = 0;
+      dataAt = now;
+    },
+    /** The recorder handed over sound. @param {number} now */
+    data(now) {
+      if (!mutedAt) longest = Math.max(longest, now - dataAt, 1);
+      dataAt = now;
+    },
+    /** @param {{now: number, muted: boolean, silence: boolean}} s
+     *   silence: the meter runs and shows a perfectly flat line */
+    check({ now, muted, silence }) {
+      mutedAt = muted ? mutedAt || now : 0;
+      silentAt = silence ? silentAt || now : 0;
+      if (mutedAt && now - mutedAt >= MUTED_MS) return 'muted';
+      const dry = now - dataAt;
+      if (longest && dry >= Math.max(NO_DATA_MS, 3 * longest)) return 'no_data';
+      // Never any sound yet, and a perfectly flat line.
+      if (dry >= NO_DATA_MS && silentAt && now - silentAt >= NO_DATA_MS) return 'no_data';
+      if (silentAt && now - silentAt >= SILENT_MS) return 'silent';
+      return null;
+    },
+  };
+}
+
 /** Level 0..1 from an analyser's time-domain bytes (128 is silence). @param {Uint8Array} bytes */
 export function levelOf(bytes) {
   if (!bytes || bytes.length === 0) return 0;
@@ -353,11 +455,18 @@ export function contextTail(text, max = 200) {
  * Dec: no error pop-ups while recording).
  * @param {{recording: boolean, waiting: number, failing: boolean,
  *   writing: boolean, seconds?: number, reason?: string, live?: boolean,
- *   left?: number}} s
+ *   left?: number, opening?: number, silent?: boolean}} s
+ *   opening: how long the phone has taken to give the microphone, in ms
  */
 export function stateLine(s) {
   const clock = typeof s.seconds === 'number' ? ` ${formatLeft(s.seconds * 1000)}` : '';
   const why = s.reason ? ` Not sent yet: ${s.reason}.` : '';
+  if (s.recording && s.opening !== undefined) {
+    return s.opening < 6000
+      ? 'Opening the microphone…'
+      : 'Waiting for the microphone. If your phone asks, allow it. If a call is on, end it and tap again.';
+  }
+  if (s.recording && s.silent) return 'No sound is coming from the microphone. If a call or another app took it, tap Stop and start again.';
   if (s.recording && s.failing) {
     return `Still recording${clock}.${why} Trying again (${s.waiting} waiting).`;
   }
@@ -417,8 +526,14 @@ export const KEPT_LINE = {
   allowance:
     "Speech-to-text is used up for this month. Everything you said so far is in the box; please type the rest.",
   ai_unavailable:
-    "The assistant isn't available right now, but keep talking: your recording is kept and goes to Edin as it is.",
+    'Speech cannot be written out this minute, but nothing is lost: the recording is saved for Edin and written out later. Keep talking, type, or press Send.',
 };
+
+/** The words Send uses when only recordings are there, not written out yet.
+ * @param {number} seconds */
+export function recordingOnly(seconds) {
+  return `(A recording of ${Math.max(1, Math.round(seconds))} seconds, not written out yet.)`;
+}
 
 /** Joins a new piece of text to what is in the box. @param {string} box @param {string} piece */
 export function joinText(box, piece) {

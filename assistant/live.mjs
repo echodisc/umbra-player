@@ -14,6 +14,7 @@
  */
 
 const CONNECT_TIMEOUT_MS = 12000;
+const LOST_MS = 4000; // a line without a connection this long is given up
 
 /**
  * @param {{
@@ -22,6 +23,7 @@ const CONNECT_TIMEOUT_MS = 12000;
  *   onState(state: 'on'|'off', why: string): void,
  *   Peer?: typeof RTCPeerConnection,
  *   fetch?: typeof fetch,
+ *   lostMs?: number,
  * }} io
  */
 export function createLive(io) {
@@ -72,7 +74,12 @@ export function createLive(io) {
     };
     channel.onclose = () => pc === mine && drop('the live line closed');
     mine.onconnectionstatechange = () => {
-      if (pc === mine && ['failed', 'closed'].includes(mine.connectionState)) drop(`the live line ${mine.connectionState}`);
+      if (pc !== mine) return;
+      if (['failed', 'closed'].includes(mine.connectionState)) drop(`the live line ${mine.connectionState}`);
+      // After a phone call or a change of network it may stay like this for good.
+      else if (mine.connectionState === 'disconnected') {
+        setTimeout(() => pc === mine && mine.connectionState === 'disconnected' && drop('the live line lost its connection'), io.lostMs ?? LOST_MS);
+      }
     };
     await mine.setLocalDescription(await mine.createOffer());
     const answer = await doFetch(got.url, {
@@ -122,6 +129,10 @@ export function createLive(io) {
       if (!on || channel?.readyState !== 'open') return false;
       channel.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
       return true;
+    },
+    /** Gives this line up, so that connect() makes a new one. */
+    renew(why) {
+      if (on) drop(why);
     },
     close() {
       closed = true;

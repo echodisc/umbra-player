@@ -18,15 +18,21 @@
  *     (createTranscript). With no live line the text comes piece by piece.
  *   - Pieces end at a finished sentence or a long silence, else by time with
  *     an overlap, and are joined so that sentences read whole.
- *   - NOTHING IS LOST: the sound is on the phone (IndexedDB) every four
- *     seconds while it is recorded, and goes only when the server has it. A
+ *   - A PHONE CALL (Edin's try, 23 Dec) takes the microphone, and an iPhone
+ *     only MUTES it: it looks live and gives nothing, for good. The page
+ *     watches that sound still comes (createSoundWatch), stops by itself and
+ *     says so; the next tap always opens a new microphone and ADDS to the
+ *     text. A recording with no sound in it is never sent.
+ *   - NOTHING IS LOST: the sound is on the phone (IndexedDB) every second
+ *     while it is recorded, and goes only when the server has it. A
  *     failed send is tried again quietly, forever, also after a reload. The
  *     recorder runs on a timer (screen frames stop with the screen), and the
  *     screen is kept awake while recording.
  *   - One line says what is going on; no error pop-ups while talking.
  *   - One big Send. THE REPORT IS WITH EDIN FROM THE FIRST SEND (23 Dec: "I
  *     want it to send also if you dont answer"); the page says so, and that
- *     answering the assistant is optional.
+ *     answering the assistant is optional. More can always be added. Send
+ *     waits for neither the assistant nor a second pass that hangs.
  *   - What went wrong on the way goes along with Send, for the report.
  */
 
@@ -36,11 +42,13 @@ import {
   createLiveMap,
   createPauseMeter,
   createPieceQueue,
+  createSoundWatch,
   createTranscript,
   cutReason,
   endsSentence,
   failReason,
   formatLeft,
+  hasSound,
   joinText,
   KEPT_LINE,
   levelOf,
@@ -49,6 +57,7 @@ import {
   OVERLAP_MS,
   pickRecordType,
   pressKind,
+  recordingOnly,
   reportLines,
   stateLine,
   toBase64,
@@ -71,13 +80,20 @@ const MAX_EVENTS = 30;
 const SLICE_MS = 1000; // how often the sound is put away on the phone: the most a closed page loses
 const HAND_BACK_MS = 8000; // the box is the person's again by then
 const SEND_WHEN_LEFT_MS = 45000; // unsent words go by themselves by then
+const STOP_WAIT_MS = 2500; // a recorder that never says it stopped is ended without it
+const SEND_WAIT_MS = 30000; // Send waits this long for the last words to be checked,
+const SEND_WAIT_FAILING_MS = 6000; // and this long when they cannot get through
+const MIC_WAKE_MS = 600; // for the level meter to come alive
 
 const MSG = {
   noNetwork: "No connection. Check your phone's internet; what you wrote stays here.",
   retry: 'Something went wrong. Try again in a moment; what you wrote stays here.',
   busy: 'One moment, still working on the last one.',
   noMic: 'The microphone is not available. Type instead, or allow the microphone in your browser settings.',
-  micStopped: 'The phone stopped the microphone. What you said so far is kept. Tap the microphone to go on.',
+  micStopped: 'Your phone took the microphone, for a call perhaps. What you said is kept. Tap the microphone to go on; new words are added.',
+  micTaken: 'Your phone is using the microphone, for a call perhaps. Tap again when it is free, or type.',
+  noSound: (seconds) => `No sound came from the microphone for the last ${seconds < 1.5 ? 'second' : `${Math.round(seconds)} seconds`}, so nothing was written for them. Tap the microphone and say that part again.`,
+  onItsWay: 'Your recording is saved on this phone and is sent by itself as soon as it gets through.',
   longest: (minutes) => `That was ${minutes} minutes, the most in one go. Everything you said is kept. Tap the microphone to go on.`,
   write: 'Talk or write a few words first.',
   nothingNew: 'It is already with Edin. Talk or write something to add more.',
@@ -255,6 +271,8 @@ function showState() {
     seconds: recording ? Math.floor((Date.now() - startedAt) / 1000) : undefined,
     left: recording && state ? state.recordMinutes * 60 - (Date.now() - startedAt) / 1000 : undefined,
     live: live.on,
+    opening: recording && micOpening ? Date.now() - micOpening : undefined,
+    silent,
     reason: queue.lastFail ? failReason(queue.lastFail.kind, queue.lastFail.status) : undefined,
   });
 }
@@ -298,6 +316,9 @@ function setSending(on, label = 'Send') {
   $('say-go').textContent = label;
 }
 
+/** Send was pressed before any words were through. */
+let sendWhenThrough = false;
+
 /** The one big Send: stop recording, wait for the last words, send. */
 async function send(submitted) {
   submitted?.preventDefault();
@@ -307,17 +328,26 @@ async function send(submitted) {
   await drainPieces();
   if (!state) return;
   const box = $('say-input');
-  const text = box.value.trim();
+  // Only a recording, not written out: it goes too, and says so.
+  const text = box.value.trim() || (keptUnsent > 0 ? recordingOnly(keptUnsent) : '');
   if (!text) {
     setSending(false, sendLabel());
-    if (keptCount === 0) sayError(state.sent ? MSG.nothingNew : MSG.write);
+    // Said, but not through yet: it goes by itself the moment it is.
+    if (queue.waiting > 0) {
+      sendWhenThrough = true;
+      notice(MSG.onItsWay);
+    } else if ($('notice').hidden) {
+      sayError(state.sent ? MSG.nothingNew : MSG.write);
+    }
     return;
   }
+  sendWhenThrough = false;
   sayError('');
   const mine = addLine(text, 'me');
   let wait = null;
   box.value = '';
   const r = await say(text, () => {
+    notice('');
     addLine('Sent to Edin. You can close this page now.', 'sent');
     wait = addLine('…', 'bot wait');
     setSending(false, sendLabel());
@@ -348,6 +378,7 @@ async function say(text, onSaved = () => {}) {
     saved = true;
     for (const seq of seqs) inBox.delete(seq);
     viaVoice = false;
+    keptUnsent = 0;
     state.sent = true;
     keep();
     onSaved();
@@ -374,14 +405,14 @@ function showAnswer(body) {
     return;
   }
   const li = addLine('', 'bot');
-  if (body.assistant !== false) {
+  if (body.assistant !== false && body.question !== false) {
     const label = document.createElement('small');
     label.textContent = 'Only if you like:';
     li.append(label);
   }
   li.append(body.say);
   li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  $('say-input').placeholder = 'Answer or add more, only if you like';
+  $('say-input').placeholder = body.question === false ? 'Anything else? Talk or type' : 'Answer or add more, only if you like';
 }
 
 /** "I'm done": what is in the box goes too, then the thank-you. */
@@ -391,7 +422,7 @@ async function finishNow() {
   await stopRecording();
   await drainPieces();
   if (!state) return;
-  const left = $('say-input').value.trim();
+  const left = $('say-input').value.trim() || (keptUnsent > 0 ? recordingOnly(keptUnsent) : '');
   if (left) {
     const s = await say(left);
     if (s.kind !== 'ok') {
@@ -528,8 +559,12 @@ let downAt = 0;
 let startedAt = 0;
 let clock = 0;
 let firstWords = false;
+let starts = 0;
 const pauses = createPauseMeter();
 let keptCount = 0;
+/** Seconds of speech kept as sound whose words nobody has seen yet. */
+let keptUnsent = 0;
+let deaf = 0;
 /** @type {Promise<void>|null} */ let stopping = null;
 
 // ---------------- the text: live words, then the checked ones ----------------
@@ -624,44 +659,132 @@ function startLive() {
   if (state?.live) live.connect();
 }
 
-async function openMic() {
-  if (mic && mic.getAudioTracks().some((t) => t.readyState === 'live')) return mic;
-  mic = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
-  for (const track of mic.getAudioTracks()) {
-    // The phone took the microphone away (the screen went off, a call…).
-    track.addEventListener('ended', micLost);
-  }
+/** Why the open microphone must not be used again, or ''. A phone call
+ * mutes it without ending it (iPhone, Edin's try of 23 Dec): it looks live
+ * and gives no sound, for as long as it is kept. */
+let micBad = '';
+/** @type {{since: number, stream: Promise<MediaStream>}|null} */ let opening = null;
+/** @type {MediaStreamAudioSourceNode|null} */ let meterSource = null;
+const watch = createSoundWatch();
+let silent = false;
+
+const micWell = () => {
+  const track = mic?.getAudioTracks()[0];
+  return Boolean(track && track.readyState === 'live' && !track.muted && !micBad);
+};
+
+/** This microphone gives no sound: the next recording opens a new one, and
+ * the live line is made anew too (nobody knows what the call did to it). */
+function distrustMic(why) {
+  micBad = why;
+  if (!live.on) return;
+  live.renew('the microphone was taken');
+  // Not while the phone is locked: the next tap makes one then.
+  if (document.visibilityState === 'visible') startLive();
+}
+
+/** Lets go of the microphone; the next recording opens a new one. */
+function dropMic() {
+  const old = mic;
+  mic = null;
   try {
+    meterSource?.disconnect();
+  } catch {
+    // gone with its microphone
+  }
+  meterSource = null;
+  analyser = null;
+  old?.getTracks().forEach((t) => t.stop());
+}
+
+/** The microphone: the open one while it is well, else a new one. */
+async function openMic() {
+  if (micWell()) return mic;
+  // The old one is let go first: a phone gives one microphone at a time.
+  if (mic) await Promise.all([...running].map((p) => p.ended));
+  dropMic();
+  // One question to the phone at a time; one that hangs (a call can do
+  // that) does not hold up the next tap for ever.
+  if (!opening || Date.now() - opening.since > 10000) {
+    const mine = {
+      since: Date.now(),
+      stream: navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      }),
+    };
+    opening = mine;
+    const over = () => {
+      if (opening === mine) opening = null;
+    };
+    mine.stream.then(over, over);
+  }
+  const stream = await opening.stream;
+  if (mic === stream) return mic;
+  mic = stream;
+  micBad = '';
+  for (const track of stream.getAudioTracks()) {
+    // The phone took the microphone away (the screen went off, a call…).
+    track.addEventListener('ended', () => mic === stream && micLost('ended'));
+    // A call only mutes it. While recording a moment is left alone (watch).
+    track.addEventListener('mute', () => {
+      if (mic !== stream) return;
+      event('microphone muted by the phone');
+      if (!recording) distrustMic('muted');
+    });
+  }
+  await openMeter(stream);
+  return mic;
+}
+
+/** The level meter. Never in the way: without it pieces are cut by time. */
+async function openMeter(stream) {
+  try {
+    const wake = async () => {
+      if (audioCtx && audioCtx.state !== 'running') {
+        // During a call this may never answer.
+        await Promise.race([audioCtx.resume(), new Promise((ok) => setTimeout(ok, MIC_WAKE_MS))]);
+      }
+    };
+    await wake();
+    if (audioCtx && audioCtx.state !== 'running') {
+      audioCtx.close().catch(() => {});
+      audioCtx = null;
+    }
     audioCtx = audioCtx ?? new AudioContext();
-    if (audioCtx.state === 'suspended') await audioCtx.resume();
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 512;
-    audioCtx.createMediaStreamSource(mic).connect(analyser);
+    meterSource = audioCtx.createMediaStreamSource(stream);
+    meterSource.connect(analyser);
+    await wake();
   } catch {
     analyser = null; // no meter and no pause detection; pieces cut by time
   }
-  return mic;
 }
+
+const meterRuns = () => Boolean(analyser && audioCtx?.state === 'running');
 
 function closeMic() {
   recording = false;
   clearInterval(clock);
   releaseWake();
   live.close();
-  for (const p of running) endPiece(p);
-  mic?.getTracks().forEach((t) => t.stop());
-  mic = null;
+  for (const p of [...running]) endPiece(p);
+  dropMic();
 }
 
-function micLost() {
-  if (!recording) return;
+/** The microphone gives nothing more (a call, another app, the screen):
+ * what was said is kept and goes on its way, the button is ready again, and
+ * the next tap opens a new microphone and adds to the text. */
+function micLost(why) {
+  if (!recording) {
+    micBad = why;
+    return;
+  }
   pageTrouble.mic_stopped++;
-  event('microphone stopped by the phone');
-  keep();
-  stopRecording(); // what was recorded so far goes as a piece
-  mic = null;
+  event('microphone lost while recording', { reason: why });
+  for (const p of running) transcript.interrupted(p.seq);
+  stopRecording();
+  distrustMic(why);
   notice(MSG.micStopped);
 }
 
@@ -688,38 +811,78 @@ function releaseWake() {
 }
 
 /** Starts one piece: a fresh recorder on the open microphone, so that each
- * piece is a whole recording of its own.
+ * piece is a whole recording of its own. False when the phone refuses it.
  * @param {null|'sentence'|'pause'|'time'} how the cut before it was made */
 function startPiece(how) {
-  if (!mic || !recordType || !state) return;
-  const r = new MediaRecorder(mic, { mimeType: recordType });
+  if (!mic || !recordType || !state) return false;
+  let r;
+  try {
+    r = new MediaRecorder(mic, { mimeType: recordType });
+  } catch (e) {
+    event('recorder refused', { reason: String(/** @type {any} */ (e)?.name ?? e).slice(0, 60) });
+    return false;
+  }
   diag.codec = r.mimeType || recordType;
   diag.kbps = Math.round((r.audioBitsPerSecond || 0) / 1000);
-  const p = { session: state.session, seq: state.seq++, mime: recordType, at: Date.now(), recorder: r, slices: /** @type {Blob[]} */ ([]), ended: Promise.resolve() };
+  const p = { session: state.session, seq: state.seq++, mime: recordType, at: Date.now(), recorder: r, over: false, liveWhole: live.on, slices: /** @type {Blob[]} */ ([]), ended: Promise.resolve(), finish: () => {} };
   p.ended = new Promise((ok) => {
-    r.onstop = () => {
-      running.delete(p);
-      const ms = Date.now() - p.at;
-      if (ms >= MIN_PIECE_MS && p.slices.length && state) {
-        queue.add({ session: p.session, seq: p.seq, mime: p.mime, seconds: ms / 1000, blob: new Blob(p.slices, { type: recordType ?? '' }) });
-      } else {
-        transcript.final(p.seq, null); // nothing was said in it
-        forgetPiece(p);
-      }
-      ok(undefined);
+    p.finish = () => {
+      if (p.over) return;
+      p.over = true;
+      // It ended by itself: no more sound comes from this microphone.
+      if (recording && piece === p) micLost('the recorder stopped');
+      pieceOver(p).catch(() => {}).finally(() => {
+        running.delete(p);
+        ok(undefined);
+      });
     };
   });
+  r.onstop = p.finish;
+  r.onerror = () => {
+    event('recorder stopped with an error', { piece: p.seq });
+    if (piece === p) micLost('recorder error');
+    endPiece(p);
+  };
   r.ondataavailable = (e) => {
-    if (!e.data?.size) return;
+    if (!e.data?.size || p.over) return;
     p.slices.push(e.data);
+    // The last bytes of an empty recording are not sound.
+    if (e.data.size >= 20) watch.data(Date.now());
     saveSlice(p, p.slices.length, e.data); // on the phone while it is spoken
   };
-  r.start(SLICE_MS);
+  try {
+    r.start(SLICE_MS);
+  } catch (e) {
+    event('recorder refused', { reason: String(/** @type {any} */ (e)?.name ?? e).slice(0, 60) });
+    return false;
+  }
   running.add(p);
   piece = p;
   transcript.open(p.seq, how);
   liveMap.open(p.seq);
   keep();
+  return true;
+}
+
+/** A piece has ended: on its way to the server when there is sound in it. */
+async function pieceOver(p) {
+  const ms = Date.now() - p.at;
+  const blob = new Blob(p.slices, { type: recordType ?? '' });
+  const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  const sound = hasSound(head, blob.size, p.mime);
+  if (state && ms >= MIN_PIECE_MS && sound) {
+    p.liveWhole &&= live.on;
+    queue.add({ session: p.session, seq: p.seq, mime: p.mime, seconds: ms / 1000, blob, liveWhole: p.liveWhole });
+    return;
+  }
+  transcript.final(p.seq, null); // its live words stay, if there were any
+  forgetPiece(p);
+  if (!state || sound || ms < 2 * MIN_PIECE_MS) return;
+  // The microphone looked live and gave nothing: never used again.
+  event('no sound in a piece', { piece: p.seq, s: +(ms / 1000).toFixed(1), bytes: blob.size });
+  if (!recording) distrustMic('no sound');
+  if (recording && piece !== p) micLost('no sound');
+  else if (!recording && !transcript.liveOf(p.seq)) notice(MSG.noSound(ms / 1000));
 }
 
 function endPiece(p) {
@@ -728,6 +891,8 @@ function endPiece(p) {
   } catch {
     // it ended by itself
   }
+  // A phone that took the microphone may never say that it stopped.
+  setTimeout(p.finish, STOP_WAIT_MS);
 }
 
 /** Ends the current piece where [how] says, and goes on in the next. */
@@ -735,7 +900,7 @@ function cutPiece(how) {
   const old = piece;
   if (!old || !recording) return;
   if (live.cut()) liveMap.close(old.seq);
-  startPiece(how);
+  if (!startPiece(how)) return micLost('recorder refused');
   // Cut by the clock, maybe inside a word: both pieces hold the moment.
   if (how === 'time') setTimeout(() => endPiece(old), OVERLAP_MS);
   else endPiece(old);
@@ -745,12 +910,28 @@ function cutPiece(how) {
 function tick() {
   if (!recording || !state || !piece) return;
   const now = Date.now();
+  if (now - tickedAt > 3000) watch.start(now); // the page was asleep: a fresh look
+  tickedAt = now;
   let level = 0;
-  if (analyser) {
+  let flat = false;
+  if (analyser && meterRuns()) {
     const bytes = new Uint8Array(analyser.fftSize);
     analyser.getByteTimeDomainData(bytes);
     level = levelOf(bytes);
+    if (level === 0) {
+      const waves = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(waves);
+      flat = waves.every((v) => v === 0);
+    }
   }
+  const track = mic?.getAudioTracks()[0];
+  const wrong = watch.check({ now, muted: track?.muted === true, silence: flat });
+  silent = wrong === 'silent';
+  if (wrong === 'muted' || wrong === 'no_data') {
+    showState();
+    return micLost(wrong === 'muted' ? 'muted' : 'no sound data');
+  }
+  if (silent) micBad = 'silent'; // the next tap opens a new one
   $('meter-bar').style.transform = `scaleX(${level.toFixed(3)})`;
   $('talk-clock').textContent = formatLeft(Math.floor((now - startedAt) / 1000) * 1000);
   if (now - startedAt >= state.recordMinutes * 60000) {
@@ -763,7 +944,7 @@ function tick() {
   const tail = transcript.tail();
   const how = cutReason({
     pieceMs,
-    quietMs: analyser ? quietMs : 0,
+    quietMs: meterRuns() ? quietMs : 0,
     // A live line that shows nothing is no live line.
     live: live.on && (tail !== '' || pieceMs < 8000),
     sentenceEnd: endsSentence(tail),
@@ -783,13 +964,22 @@ function showRecording(on) {
   showState();
 }
 
+let tickedAt = 0;
+let take = 0; // which tap is the newest: an older one still waiting gives way
+let micOpening = 0; // since when the phone has been asked for the microphone
+
 async function startRecording() {
   // The button answers at once, before the microphone is even open.
+  const mine = ++take;
   recording = true;
   firstWords = false;
+  silent = false;
   startedAt = Date.now();
+  micOpening = Date.now();
   $('talk-clock').textContent = '0:00';
   showRecording(true);
+  clearInterval(clock);
+  clock = setInterval(showState, 1000);
   startLive();
   sayError('');
   notice('');
@@ -797,42 +987,62 @@ async function startRecording() {
   try {
     await openMic();
   } catch (e) {
+    if (mine !== take) return;
+    const name = String(/** @type {any} */ (e)?.name ?? e).slice(0, 60);
     recording = false;
+    mode = null;
+    micOpening = 0;
+    clearInterval(clock);
     releaseWake();
     showRecording(false);
-    sayError(MSG.noMic);
-    event('microphone refused', { reason: String(/** @type {any} */ (e)?.name ?? e).slice(0, 60) });
+    handBackSoon();
+    // Not allowed is for the person to change; anything else is the phone's.
+    sayError(['NotAllowedError', 'NotFoundError', 'SecurityError'].includes(name) ? MSG.noMic : MSG.micTaken);
+    event('microphone refused', { reason: name });
     return;
   }
-  if (!recording) return; // let go while the permission box was up
+  if (!recording || mine !== take) return; // let go, or tapped anew, meanwhile
+  micOpening = 0;
   const goingOn = locked; // the words before are still being checked
   lockBox();
   pauses.reset();
   startedAt = Date.now(); // the permission box is not talking time
+  watch.start(startedAt);
+  tickedAt = startedAt;
   live.listen(mic?.getAudioTracks()[0] ?? null);
-  startPiece(goingOn ? 'pause' : null);
   clearInterval(clock);
+  if (!startPiece(goingOn ? 'pause' : null)) return micLost('recorder refused');
   clock = setInterval(tick, TICK_MS);
-  if (!diag.events.some((e) => e.what === 'recording started')) event('recording started', { codec: diag.codec, kbps: diag.kbps });
+  starts++;
+  event(starts === 1 ? 'recording started' : `recording started again (${starts})`, { codec: diag.codec, kbps: diag.kbps });
+}
+
+/** The box is the person's again when its words are checked, or soon anyway. */
+function handBackSoon() {
+  clearTimeout(handBack);
+  handBack = setTimeout(() => !sending && unlockBox(true), HAND_BACK_MS);
+  unlockBox();
 }
 
 function stopRecording() {
   if (!recording) return stopping ?? Promise.resolve();
   recording = false;
   mode = null;
+  micOpening = 0;
+  silent = false;
   clearInterval(clock);
   releaseWake();
   showRecording(false);
   if (piece && live.cut()) liveMap.close(piece.seq);
+  piece = null;
   live.listen(null);
   const ending = [...running];
   ending.forEach(endPiece);
   stopping = Promise.all(ending.map((p) => p.ended)).then(() => {
     // Checked in a second or two; without a connection the person gets the
     // box back anyway, with the live words in it.
-    clearTimeout(handBack);
-    handBack = setTimeout(() => !sending && unlockBox(true), HAND_BACK_MS);
-    unlockBox();
+    if (micBad && !recording) dropMic(); // the phone has its microphone back
+    handBackSoon();
   }).finally(() => {
     stopping = null;
   });
@@ -895,6 +1105,7 @@ const queue = createPieceQueue({
   onSent(p, body) {
     setEndsIn(body?.ends_in);
     const text = typeof body?.text === 'string' ? body.text : null;
+    const liveSaid = transcript.liveOf(p.seq);
     if (locked && transcript.final(p.seq, text)) {
       render();
       if (text) wordsShown(false);
@@ -911,9 +1122,23 @@ const queue = createPieceQueue({
       inBox.add(p.seq);
       viaVoice = true;
     }
+    if (text && $('notice').textContent === KEPT_LINE.ai_unavailable) notice(''); // over again
     if (body?.notice === 'allowance') return dictationOver();
+    if (p.liveWhole && text && p.seconds >= 3 && liveSaid === '' && deaf < 3) {
+      // The live line took this piece's sound and showed not one word.
+      deaf++;
+      live.renew('it showed no words');
+      if (recording) startLive();
+    }
+    if (body?.notice === 'no_sound') {
+      event('no sound in a piece, says the server', { piece: p.seq, s: +Number(p.seconds).toFixed(1) });
+      if (!recording) distrustMic('no sound');
+      if (!liveSaid) notice(MSG.noSound(p.seconds));
+    }
     if (body?.kept) {
       keptCount++;
+      if (!liveSaid) keptUnsent += p.seconds;
+      event('speech kept as sound', { piece: p.seq, s: +Number(p.seconds).toFixed(1), reason: String(body.notice ?? '') });
       addLine(`Recording kept (${Math.round(p.seconds)} s)`, 'kept');
       notice(KEPT_LINE[body.notice] ?? KEPT_LINE.ai_unavailable);
     }
@@ -935,13 +1160,27 @@ const queue = createPieceQueue({
   onChange() {
     keep();
     showState();
+    if (sendWhenThrough && queue.waiting === 0 && !sending && !recording && state) {
+      sendWhenThrough = false;
+      notice('');
+      setTimeout(() => !sending && !recording && state && send(), 0);
+    }
   },
 });
 
-/** Waits until every piece is sent (Send needs the whole text). */
+/** Waits for the last words to be checked, but never for ever: Send goes
+ * with the live words when they cannot get through. */
 async function drainPieces() {
   showState();
-  await queue.drain();
+  const since = Date.now();
+  let over = false;
+  queue.drain().then(() => {
+    over = true;
+  });
+  while (!over && state) {
+    await new Promise((ok) => setTimeout(ok, 100));
+    if (Date.now() - since > (queue.failing ? SEND_WAIT_FAILING_MS : SEND_WAIT_MS)) break;
+  }
   unlockBox(true);
 }
 
@@ -967,7 +1206,7 @@ function enterChat(opened) {
   showSwitches();
   if (opened.greeting) addLine(opened.greeting, 'bot');
   if (opened.assistant === false) {
-    notice("The assistant isn't available right now, but talk or type anyway: everything goes to Edin as it is.");
+    notice('Talk or type as usual: everything goes to Edin. There are no follow-up questions right now.');
   }
   if (!recordType || !navigator.mediaDevices?.getUserMedia) {
     $('talk').hidden = true;
@@ -1034,7 +1273,9 @@ async function main() {
     } else if (document.visibilityState === 'visible') {
       if (recording) {
         holdWake();
-        if (!mic || !mic.getAudioTracks().some((t) => t.readyState === 'live')) micLost();
+        // Taken for good while away; one only muted may come back (watch).
+        if (!micOpening && !mic?.getAudioTracks().some((t) => t.readyState === 'live')) micLost('ended');
+        watch.start(Date.now());
       }
       wakeRetry?.();
     }
